@@ -4,3 +4,7 @@ allowBuilds:
   '@prisma/client': true
   '@prisma/engines': true
   prisma: true
+overrides:
+  multer: '>=2.1.0'
+  lodash: '>=4.18.1'
+  body-parser: '>=1.20.9'

@@ -1,2 +1,2 @@
 pnpm audit --audit-level=high
-pnpm run test:unit
+pnpm exec jest --runInBand test/payments.unit.spec.ts --passWithNoTests

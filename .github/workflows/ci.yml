@@ -1,0 +1,32 @@
+name: Monetix CI & PCI-DSS DevSecOps Gate
+
+on:
+  push:
+    branches: [dev, main, Release]
+  pull_request:
+    branches: [dev, main, Release]
+
+jobs:
+  devsecops-and-quality:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repositorio completo
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: 1. Secret Scanning en historial Git (Gitleaks)
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: 2. Escaneo de Dependencias y K8s IaC (Trivy)
+        uses: aquasecurity/trivy-action@0.24.0
+        with:
+          scan-type: 'fs'
+          scan-ref: '.'
+          severity: 'CRITICAL,HIGH'
+          exit-code: '1'
+
+      - name: Configurar Volta (Node + pnpm)
+        uses: volta-cli/action@v4

@@ -1,0 +1,21 @@
+rules:
+  - id: pci-dss-prohibit-cvv-storage
+    patterns:
+      - pattern-regex: "(?i)(cvv|cvc|cvv2|track1|track2|pin_block)"
+    message: "VIOLACIÓN CRÍTICA PCI-DSS Req 3.2: Prohibido declarar, persistir o loguear datos SAD."
+    languages: [typescript, javascript, sql]
+    severity: ERROR
+
+  - id: pci-dss-prohibit-hardcoded-secrets
+    patterns:
+      - pattern-regex: "(sk_live_[a-zA-Z0-9]+|AKIA[0-9A-Z]{16})"
+    message: "VIOLACIÓN SEGURIDAD: Llave secreta hardcodeada detectada. Use AWS Secrets Manager."
+    languages: [typescript, javascript, yaml]
+    severity: ERROR
+
+  - id: fintech-prohibit-float-money
+    patterns:
+      - pattern-regex: "parseFloat\\s*\\("
+    message: "VIOLACIÓN FINANCIERA: Prohibido parseFloat para montos. Use centavos enteros (BigInt)."
+    languages: [typescript, javascript]
+    severity: ERROR

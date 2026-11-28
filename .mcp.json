@@ -1,0 +1,38 @@
+{
+  "mcpServers": {
+    "prisma-orm": {
+      "command": "pnpm",
+      "args": ["exec", "prisma", "mcp"]
+    },
+    "monetix-postgres-readonly": {
+      "command": "pnpm",
+      "args": [
+        "dlx",
+        "@modelcontextprotocol/server-postgres",
+        "postgresql://monetix_admin:monetix_dev_password@127.0.0.1:5432/monetix_payments"
+      ]
+    },
+    "monetix-redis": {
+      "command": "pnpm",
+      "args": ["dlx", "@modelcontextprotocol/server-redis", "redis://127.0.0.1:6379"]
+    },
+    "kubernetes-cluster": {
+      "command": "pnpm",
+      "args": ["dlx", "mcp-server-kubernetes"]
+    },
+    "aws-docs-and-best-practices": {
+      "command": "uvx",
+      "args": ["awslabs.aws-documentation-mcp-server@latest"],
+      "env": {
+        "FASTMCP_LOG_LEVEL": "ERROR"
+      }
+    },
+    "github-repo": {
+      "command": "pnpm",
+      "args": ["dlx", "@modelcontextprotocol/server-github"],
+      "env": {
+        "GITHUB_PERSONAL_ACCESS_TOKEN": "${GITHUB_TOKEN}"
+      }
+    }
+  }
+}

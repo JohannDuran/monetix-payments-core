@@ -1,0 +1,49 @@
+name: Monetix CI & PCI-DSS DevSecOps Gate
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  devsecops-and-quality:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repositorio completo
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: 1. Secret Scanning en historial Git (Gitleaks)
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: 2. SAST Reglas PCI-DSS (Semgrep)
+        uses: returntocorp/semgrep-action@v1
+        with:
+          config: ./security/pci-dss-rules.yml
+
+      - name: 3. Escaneo de Dependencias y K8s IaC (Trivy)
+        uses: aquasecurity/trivy-action@0.24.0
+        with:
+          scan-type: 'fs'
+          scan-ref: '.'
+          severity: 'CRITICAL,HIGH'
+          exit-code: '1'
+
+      - name: Configurar Volta (Node v24 + pnpm)
+        uses: volta-cli/action@v4
+
+      - name: Instalar dependencias y auditar CVEs
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm audit --audit-level=high
+
+      - name: Linter Rust (Biome), Prisma Generate, Build y Tests Unitarios
+        run: |
+          pnpm run lint
+          pnpm exec prisma generate
+          pnpm run build
+          pnpm run test:unit

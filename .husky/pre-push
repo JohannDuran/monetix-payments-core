@@ -1,0 +1,2 @@
+pnpm audit --audit-level=high
+pnpm run test:unit

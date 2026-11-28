@@ -1,0 +1,29 @@
+name: Monetix CD - Deploy to Contabo VPS
+
+on:
+  push:
+    branches:
+      - Release
+
+jobs:
+  deploy-vps:
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/Release'
+    steps:
+      - name: Checkout código de Release
+        uses: actions/checkout@v4
+
+      - name: Desplegar en Contabo VPS vía SSH
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          port: ${{ secrets.VPS_PORT }}
+          envs: VPS_APP_DIR
+          script: |
+            cd "$VPS_APP_DIR"
+            git pull origin Release
+            docker compose up -d --build
+        env:
+          VPS_APP_DIR: ${{ secrets.VPS_APP_DIR }}

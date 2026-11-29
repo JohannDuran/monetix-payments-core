@@ -2,7 +2,7 @@
  * Suite de pruebas unitarias del núcleo `monetix-payments-core`.
  *
  * Cubre la configuración segura de TypeORM, el sanitizador PCI-DSS y filtro global HTTP,
- * la observabilidad (`/health` y Prometheus `/metrics`) y el dominio hexagonal de pagos.
+ * la observabilidad (`/health` y Prometheus `/metrics`), el dominio hexagonal y los casos de uso de pagos.
  */
 import { type ArgumentsHost, HttpStatus, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -24,20 +24,37 @@ import {
   OBSERVABILITY_HEALTH,
   OBSERVABILITY_METRICS,
 } from '../src/observability/observability.constants';
+import { CreatePaymentUseCase } from '../src/payments/application/create-payment.use-case';
+import { PAYMENT_APPLICATION_EVENTS } from '../src/payments/application/payment-application.constants';
+import { ReversePaymentUseCase } from '../src/payments/application/reverse-payment.use-case';
 import { CardToken } from '../src/payments/domain/card-token.value-object';
 import { Money } from '../src/payments/domain/money.value-object';
 import { PaymentOrder } from '../src/payments/domain/payment-order.entity';
-import { DOMAIN_PAYMENT_STATUS } from '../src/payments/domain/payment.constants';
 import {
+  DOMAIN_PAYMENT_STATUS,
+  PAYMENT_ACQUIRER_RULES,
+} from '../src/payments/domain/payment.constants';
+import {
+  IdempotencyConflictError,
   InvalidCardTokenError,
   InvalidPaymentAmountError,
   InvalidPaymentCurrencyError,
   InvalidPaymentStateTransitionError,
 } from '../src/payments/domain/payment.errors';
+import type { AcquirerClientPort } from '../src/payments/domain/ports/acquirer-client.port';
+import type { IdempotencyCachePort } from '../src/payments/domain/ports/idempotency-cache.port';
+import type { PaymentEventPublisherPort } from '../src/payments/domain/ports/payment-event-publisher.port';
+import type { PaymentLoggerPort } from '../src/payments/domain/ports/payment-logger.port';
+import type {
+  PaymentRepositoryPort,
+  StoredPaymentRecord,
+} from '../src/payments/domain/ports/payment-repository.port';
+import type { ReversalSchedulerPort } from '../src/payments/domain/ports/reversal-scheduler.port';
 import { computePaymentRequestHash } from '../src/payments/domain/request-hash';
 import {
   TEST_DATABASE_CONFIG,
   TEST_OBSERVABILITY_FIXTURES,
+  TEST_PAYMENT_APPLICATION_FIXTURES,
   TEST_PAYMENT_DOMAIN_FIXTURES,
   TEST_PCI_FIXTURES,
   TEST_SUITE_LABELS,
@@ -343,5 +360,312 @@ describe(TEST_SUITE_LABELS.PAYMENT_DOMAIN_SUITE, () => {
     timeoutOrder.markReversed(TEST_PAYMENT_DOMAIN_FIXTURES.ACQUIRER_REVERSAL_ID);
     expect(timeoutOrder.status).toBe(DOMAIN_PAYMENT_STATUS.REVERSED);
     expect(timeoutOrder.shouldPublishStatusChangedEvent()).toBe(true);
+  });
+});
+
+/**
+ * Pruebas unitarias de los casos de uso de `payments` (idempotencia, timeout 5s, reverso y eventos).
+ */
+describe(TEST_SUITE_LABELS.PAYMENT_APPLICATION_SUITE, () => {
+  /**
+   * Construye mocks aislados en memoria de los 6 puertos hexagonales de `payments`.
+   *
+   * @returns Puertos mockeados listos para inyectarse en los casos de uso.
+   */
+  const createPorts = () => {
+    const storeByKey = new Map<string, StoredPaymentRecord>();
+    const storeById = new Map<string, StoredPaymentRecord>();
+
+    const paymentRepository: jest.Mocked<PaymentRepositoryPort> = {
+      merchantExistsAndIsActive: jest.fn().mockResolvedValue(true),
+      findById: jest.fn(async (id: string) => storeById.get(id) ?? null),
+      findByMerchantAndIdempotencyKey: jest.fn(
+        async (merchantId: string, key: string) => storeByKey.get(`${merchantId}:${key}`) ?? null,
+      ),
+      createPending: jest.fn(async (order: PaymentOrder) => {
+        const record: StoredPaymentRecord = { order, responsePayload: null };
+        storeByKey.set(`${order.merchantId}:${order.idempotencyKey}`, record);
+        storeById.set(order.id, record);
+      }),
+      saveWithResponse: jest.fn(
+        async (order: PaymentOrder, responsePayload: Record<string, unknown>) => {
+          const record: StoredPaymentRecord = { order, responsePayload };
+          storeByKey.set(`${order.merchantId}:${order.idempotencyKey}`, record);
+          storeById.set(order.id, record);
+        },
+      ),
+    };
+
+    const idempotencyCache: jest.Mocked<IdempotencyCachePort> = {
+      get: jest.fn().mockResolvedValue(null),
+      set: jest.fn().mockResolvedValue(undefined),
+      acquireLock: jest.fn().mockResolvedValue(true),
+      releaseLock: jest.fn().mockResolvedValue(undefined),
+    };
+
+    const acquirerClient: jest.Mocked<AcquirerClientPort> = {
+      charge: jest.fn(),
+      reverse: jest.fn(),
+    };
+
+    const eventPublisher: jest.Mocked<PaymentEventPublisherPort> = {
+      publishStatusChanged: jest.fn().mockResolvedValue(undefined),
+    };
+
+    const reversalScheduler: jest.Mocked<ReversalSchedulerPort> = {
+      scheduleReversal: jest.fn(),
+    };
+
+    const logger: jest.Mocked<PaymentLoggerPort> = {
+      warn: jest.fn(),
+      error: jest.fn(),
+    };
+
+    return {
+      paymentRepository,
+      idempotencyCache,
+      acquirerClient,
+      eventPublisher,
+      reversalScheduler,
+      logger,
+    };
+  };
+
+  /** Verifica flujo feliz APPROVED: cobra con timeout de 5s, persiste y publica evento Kafka. */
+  it(TEST_SUITE_LABELS.CREATES_APPROVED_PAYMENT_AND_PUBLISHES_EVENT, async () => {
+    const ports = createPorts();
+    ports.acquirerClient.charge.mockResolvedValue({
+      outcome: 'APPROVED',
+      acquirerTxId: TEST_PAYMENT_APPLICATION_FIXTURES.ACQUIRER_TX_ID,
+    });
+
+    const useCase = new CreatePaymentUseCase(
+      ports.paymentRepository,
+      ports.idempotencyCache,
+      ports.acquirerClient,
+      ports.eventPublisher,
+      ports.reversalScheduler,
+      ports.logger,
+    );
+
+    const result = await useCase.execute({
+      merchantId: TEST_PAYMENT_APPLICATION_FIXTURES.MERCHANT_ID,
+      idempotencyKey: TEST_PAYMENT_APPLICATION_FIXTURES.IDEMPOTENCY_KEY,
+      amountCents: TEST_PAYMENT_APPLICATION_FIXTURES.AMOUNT_CENTS,
+      currency: TEST_PAYMENT_APPLICATION_FIXTURES.CURRENCY,
+      reference: TEST_PAYMENT_APPLICATION_FIXTURES.REFERENCE,
+      cardToken: TEST_PAYMENT_APPLICATION_FIXTURES.CARD_TOKEN,
+    });
+
+    expect(result.replayed).toBe(false);
+    expect(result.payment.status).toBe(DOMAIN_PAYMENT_STATUS.APPROVED);
+    expect(result.payment.amount).toBe(TEST_PAYMENT_APPLICATION_FIXTURES.AMOUNT_CENTS.toString());
+    expect(ports.acquirerClient.charge).toHaveBeenCalledWith(
+      expect.anything(),
+      PAYMENT_ACQUIRER_RULES.TIMEOUT_MS,
+    );
+    expect(ports.eventPublisher.publishStatusChanged).toHaveBeenCalledWith(
+      expect.objectContaining({
+        eventType: PAYMENT_APPLICATION_EVENTS.STATUS_CHANGED_TYPE,
+        status: DOMAIN_PAYMENT_STATUS.APPROVED,
+        amountCents: TEST_PAYMENT_APPLICATION_FIXTURES.AMOUNT_CENTS.toString(),
+      }),
+    );
+    expect(ports.reversalScheduler.scheduleReversal).not.toHaveBeenCalled();
+  });
+
+  /** Verifica flujo DECLINED: persiste rechazo y publica payment.status-changed. */
+  it(TEST_SUITE_LABELS.CREATES_DECLINED_PAYMENT_AND_PUBLISHES_EVENT, async () => {
+    const ports = createPorts();
+    ports.acquirerClient.charge.mockResolvedValue({
+      outcome: 'DECLINED',
+      reason: TEST_PAYMENT_APPLICATION_FIXTURES.DECLINE_REASON,
+      acquirerTxId: TEST_PAYMENT_APPLICATION_FIXTURES.ACQUIRER_DECLINE_TX_ID,
+    });
+
+    const useCase = new CreatePaymentUseCase(
+      ports.paymentRepository,
+      ports.idempotencyCache,
+      ports.acquirerClient,
+      ports.eventPublisher,
+      ports.reversalScheduler,
+      ports.logger,
+    );
+
+    const result = await useCase.execute({
+      merchantId: TEST_PAYMENT_APPLICATION_FIXTURES.MERCHANT_ID,
+      idempotencyKey: TEST_PAYMENT_APPLICATION_FIXTURES.IDEMPOTENCY_KEY,
+      amountCents: TEST_PAYMENT_APPLICATION_FIXTURES.AMOUNT_CENTS,
+      currency: TEST_PAYMENT_APPLICATION_FIXTURES.CURRENCY,
+      reference: TEST_PAYMENT_APPLICATION_FIXTURES.REFERENCE,
+      cardToken: TEST_PAYMENT_APPLICATION_FIXTURES.CARD_TOKEN,
+    });
+
+    expect(result.payment.status).toBe(DOMAIN_PAYMENT_STATUS.DECLINED);
+    expect(result.payment.failureReason).toBe(TEST_PAYMENT_APPLICATION_FIXTURES.DECLINE_REASON);
+    expect(ports.eventPublisher.publishStatusChanged).toHaveBeenCalledTimes(1);
+  });
+
+  /** Verifica resiliencia ante caída o flush de Redis: registra warn y recupera desde PostgreSQL sin recobrar. */
+  it(TEST_SUITE_LABELS.REPLAYS_FROM_POSTGRES_AFTER_REDIS_FLUSH, async () => {
+    const ports = createPorts();
+    ports.acquirerClient.charge.mockResolvedValue({
+      outcome: 'APPROVED',
+      acquirerTxId: TEST_PAYMENT_APPLICATION_FIXTURES.ACQUIRER_TX_ID,
+    });
+
+    const useCase = new CreatePaymentUseCase(
+      ports.paymentRepository,
+      ports.idempotencyCache,
+      ports.acquirerClient,
+      ports.eventPublisher,
+      ports.reversalScheduler,
+      ports.logger,
+    );
+
+    const command = {
+      merchantId: TEST_PAYMENT_APPLICATION_FIXTURES.MERCHANT_ID,
+      idempotencyKey: TEST_PAYMENT_APPLICATION_FIXTURES.IDEMPOTENCY_KEY,
+      amountCents: TEST_PAYMENT_APPLICATION_FIXTURES.AMOUNT_CENTS,
+      currency: TEST_PAYMENT_APPLICATION_FIXTURES.CURRENCY,
+      reference: TEST_PAYMENT_APPLICATION_FIXTURES.REFERENCE,
+      cardToken: TEST_PAYMENT_APPLICATION_FIXTURES.CARD_TOKEN,
+    };
+
+    const first = await useCase.execute(command);
+
+    ports.idempotencyCache.get.mockRejectedValueOnce(
+      new Error(TEST_PAYMENT_APPLICATION_FIXTURES.REDIS_DOWN_ERROR),
+    );
+
+    const second = await useCase.execute(command);
+
+    expect(second.replayed).toBe(true);
+    expect(second.payment.id).toBe(first.payment.id);
+    expect(ports.acquirerClient.charge).toHaveBeenCalledTimes(1);
+    expect(ports.eventPublisher.publishStatusChanged).toHaveBeenCalledTimes(1);
+    expect(ports.logger.warn).toHaveBeenCalledTimes(1);
+  });
+
+  /** Verifica conflicto de idempotencia (HTTP 422) cuando cambia el monto con la misma llave. */
+  it(TEST_SUITE_LABELS.THROWS_422_ON_IDEMPOTENCY_PAYLOAD_CONFLICT, async () => {
+    const ports = createPorts();
+    ports.acquirerClient.charge.mockResolvedValue({
+      outcome: 'APPROVED',
+      acquirerTxId: TEST_PAYMENT_APPLICATION_FIXTURES.ACQUIRER_TX_ID,
+    });
+
+    const useCase = new CreatePaymentUseCase(
+      ports.paymentRepository,
+      ports.idempotencyCache,
+      ports.acquirerClient,
+      ports.eventPublisher,
+      ports.reversalScheduler,
+      ports.logger,
+    );
+
+    await useCase.execute({
+      merchantId: TEST_PAYMENT_APPLICATION_FIXTURES.MERCHANT_ID,
+      idempotencyKey: TEST_PAYMENT_APPLICATION_FIXTURES.IDEMPOTENCY_KEY,
+      amountCents: TEST_PAYMENT_APPLICATION_FIXTURES.AMOUNT_CENTS,
+      currency: TEST_PAYMENT_APPLICATION_FIXTURES.CURRENCY,
+      reference: TEST_PAYMENT_APPLICATION_FIXTURES.REFERENCE,
+      cardToken: TEST_PAYMENT_APPLICATION_FIXTURES.CARD_TOKEN,
+    });
+
+    await expect(
+      useCase.execute({
+        merchantId: TEST_PAYMENT_APPLICATION_FIXTURES.MERCHANT_ID,
+        idempotencyKey: TEST_PAYMENT_APPLICATION_FIXTURES.IDEMPOTENCY_KEY,
+        amountCents: TEST_PAYMENT_APPLICATION_FIXTURES.ALTERED_AMOUNT_CENTS,
+        currency: TEST_PAYMENT_APPLICATION_FIXTURES.CURRENCY,
+        reference: TEST_PAYMENT_APPLICATION_FIXTURES.REFERENCE,
+        cardToken: TEST_PAYMENT_APPLICATION_FIXTURES.CARD_TOKEN,
+      }),
+    ).rejects.toBeInstanceOf(IdempotencyConflictError);
+  });
+
+  /** Verifica que ante timeout de 5s quede PENDING_REVERSAL, se agende reverso y no se emita evento aún. */
+  it(TEST_SUITE_LABELS.MARKS_PENDING_REVERSAL_AND_SCHEDULES_ON_TIMEOUT, async () => {
+    const ports = createPorts();
+    ports.acquirerClient.charge.mockResolvedValue({
+      outcome: 'TIMEOUT',
+      reason: TEST_PAYMENT_APPLICATION_FIXTURES.TIMEOUT_REASON,
+    });
+
+    const useCase = new CreatePaymentUseCase(
+      ports.paymentRepository,
+      ports.idempotencyCache,
+      ports.acquirerClient,
+      ports.eventPublisher,
+      ports.reversalScheduler,
+      ports.logger,
+    );
+
+    const result = await useCase.execute({
+      merchantId: TEST_PAYMENT_APPLICATION_FIXTURES.MERCHANT_ID,
+      idempotencyKey: TEST_PAYMENT_APPLICATION_FIXTURES.IDEMPOTENCY_KEY,
+      amountCents: TEST_PAYMENT_APPLICATION_FIXTURES.AMOUNT_CENTS,
+      currency: TEST_PAYMENT_APPLICATION_FIXTURES.CURRENCY,
+      reference: TEST_PAYMENT_APPLICATION_FIXTURES.REFERENCE,
+      cardToken: TEST_PAYMENT_APPLICATION_FIXTURES.CARD_TOKEN,
+    });
+
+    expect(result.payment.status).toBe(DOMAIN_PAYMENT_STATUS.PENDING_REVERSAL);
+    expect(ports.reversalScheduler.scheduleReversal).toHaveBeenCalledWith(result.payment.id);
+    expect(ports.eventPublisher.publishStatusChanged).not.toHaveBeenCalled();
+  });
+
+  /** Verifica que ReversePaymentUseCase pase PENDING_REVERSAL a REVERSED y publique evento Kafka. */
+  it(TEST_SUITE_LABELS.REVERSES_PENDING_PAYMENT_AND_PUBLISHES_EVENT, async () => {
+    const ports = createPorts();
+    ports.acquirerClient.charge.mockResolvedValue({
+      outcome: 'TIMEOUT',
+      reason: TEST_PAYMENT_APPLICATION_FIXTURES.TIMEOUT_REASON,
+    });
+    ports.acquirerClient.reverse.mockResolvedValue({
+      reversed: true,
+      acquirerReversalId: TEST_PAYMENT_APPLICATION_FIXTURES.ACQUIRER_REVERSAL_ID,
+    });
+
+    const createUseCase = new CreatePaymentUseCase(
+      ports.paymentRepository,
+      ports.idempotencyCache,
+      ports.acquirerClient,
+      ports.eventPublisher,
+      ports.reversalScheduler,
+      ports.logger,
+    );
+
+    const created = await createUseCase.execute({
+      merchantId: TEST_PAYMENT_APPLICATION_FIXTURES.MERCHANT_ID,
+      idempotencyKey: TEST_PAYMENT_APPLICATION_FIXTURES.IDEMPOTENCY_KEY,
+      amountCents: TEST_PAYMENT_APPLICATION_FIXTURES.AMOUNT_CENTS,
+      currency: TEST_PAYMENT_APPLICATION_FIXTURES.CURRENCY,
+      reference: TEST_PAYMENT_APPLICATION_FIXTURES.REFERENCE,
+      cardToken: TEST_PAYMENT_APPLICATION_FIXTURES.CARD_TOKEN,
+    });
+
+    const reverseUseCase = new ReversePaymentUseCase(
+      ports.paymentRepository,
+      ports.idempotencyCache,
+      ports.acquirerClient,
+      ports.eventPublisher,
+      ports.logger,
+    );
+
+    const reversed = await reverseUseCase.execute(created.payment.id);
+    expect(reversed.reversed).toBe(true);
+    expect(reversed.payment?.status).toBe(DOMAIN_PAYMENT_STATUS.REVERSED);
+    expect(ports.eventPublisher.publishStatusChanged).toHaveBeenCalledWith(
+      expect.objectContaining({
+        status: DOMAIN_PAYMENT_STATUS.REVERSED,
+        paymentId: created.payment.id,
+      }),
+    );
+
+    const secondReversal = await reverseUseCase.execute(created.payment.id);
+    expect(secondReversal.skipped).toBe(true);
+    expect(ports.acquirerClient.reverse).toHaveBeenCalledTimes(1);
   });
 });

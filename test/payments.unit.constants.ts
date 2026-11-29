@@ -54,6 +54,22 @@ export const TEST_PAYMENT_DOMAIN_FIXTURES = {
   EXPECTED_HASH_LENGTH: 64,
 } as const;
 
+export const TEST_PAYMENT_APPLICATION_FIXTURES = {
+  MERCHANT_ID: '22222222-2222-4222-8222-222222222222',
+  IDEMPOTENCY_KEY: 'idem-app-001',
+  REFERENCE: 'ORD-APP-001',
+  AMOUNT_CENTS: 25_000n,
+  ALTERED_AMOUNT_CENTS: 99_000n,
+  CURRENCY: 'MXN',
+  CARD_TOKEN: 'tok_mastercard_5555_sandbox',
+  ACQUIRER_TX_ID: 'acq_ok_001',
+  ACQUIRER_DECLINE_TX_ID: 'acq_dec_002',
+  ACQUIRER_REVERSAL_ID: 'acq_rev_003',
+  DECLINE_REASON: 'DO_NOT_HONOR',
+  TIMEOUT_REASON: 'ACQUIRER_TIMEOUT_5000MS',
+  REDIS_DOWN_ERROR: 'Redis connection closed',
+} as const;
+
 export const TEST_SUITE_LABELS = {
   DATABASE_SUITE: 'TypeORM Configuration (unit)',
   REJECTS_MISSING_DATABASE_URL: 'lanza error si DATABASE_URL no está configurada',
@@ -76,4 +92,17 @@ export const TEST_SUITE_LABELS = {
     'genera SHA-256 determinista y detecta cambios en el cuerpo para HTTP 422',
   PAYMENT_ORDER_TRANSITIONS:
     'aplica transiciones válidas (APPROVED, DECLINED, PENDING_REVERSAL -> REVERSED) y bloquea inválidas',
+  PAYMENT_APPLICATION_SUITE: 'Payments Application: CreatePayment & ReversePayment (unit)',
+  CREATES_APPROVED_PAYMENT_AND_PUBLISHES_EVENT:
+    'aprueba el cobro, persiste respuesta y publica payment.status-changed',
+  CREATES_DECLINED_PAYMENT_AND_PUBLISHES_EVENT:
+    'registra cobro DECLINED y publica payment.status-changed',
+  REPLAYS_FROM_POSTGRES_AFTER_REDIS_FLUSH:
+    'devuelve respuesta original desde PostgreSQL tras fallo/flush de Redis sin volver a cobrar',
+  THROWS_422_ON_IDEMPOTENCY_PAYLOAD_CONFLICT:
+    'lanza IdempotencyConflictError (422) cuando cambia el cuerpo con la misma Idempotency-Key',
+  MARKS_PENDING_REVERSAL_AND_SCHEDULES_ON_TIMEOUT:
+    'deja PENDING_REVERSAL ante timeout de 5s, agenda reverso y no publica evento aún',
+  REVERSES_PENDING_PAYMENT_AND_PUBLISHES_EVENT:
+    'transiciona PENDING_REVERSAL a REVERSED y publica payment.status-changed',
 } as const;

@@ -26,7 +26,7 @@ Core de procesamiento de pagos idempotente diseñado con **Arquitectura Hexagona
 │   ├── domain/                  # 100% TypeScript puro (0 imports de infraestructura), VOs y puertos
 │   ├── application/             # Casos de uso (CreatePayment, ReversePayment) y Query (GetPayment)
 │   └── infrastructure/          # Adaptadores: TypeORM, Redis, BullMQ, Kafka, HTTP, Secrets y Logger
-└── settlement/                  # Consumidor idempotente de payment.status-changed y saldos (en curso)
+└── settlement/                  # Consumidor idempotente de payment.status-changed, ledger y saldos CQRS
 ```
 
 ```mermaid
@@ -86,6 +86,7 @@ REDIS_URL="redis://127.0.0.1:6379"
 # Kafka (tópicos aprovisionados por init/IaC, sin auto-creación)
 KAFKA_BROKERS="127.0.0.1:9092"
 KAFKA_CLIENT_ID="monetix-payments-core"
+KAFKA_SETTLEMENT_GROUP_ID="monetix-settlement-consumer"
 KAFKA_ALLOW_AUTO_TOPIC_CREATION="false"
 
 # BullMQ (cola de reversos)
@@ -238,6 +239,16 @@ curl -i -X POST http://127.0.0.1:3000/v1/payments \
   -d '{"merchantId":"22222222-2222-4222-8222-222222222222","amount":15000,"currency":"MXN","reference":"ORD-TIMEOUT-001","cardToken":"tok_timeout_sandbox_4242"}'
 ```
 - **Respuesta esperada**: tras ~5 segundos responde `HTTP/1.1 201 Created` con `"status":"PENDING_REVERSAL"`. Al consultar `GET /v1/payments/<PAYMENT_ID>` ~2 segundos después, responde `HTTP/1.1 200 OK` con `"status":"REVERSED"`.
+
+5. **Consulta CQRS de saldo acreditado del comercio (`GET /v1/merchants/:merchantId/balance`)**:
+- **Para qué sirve**: verificar que el consumidor Kafka de `settlement` procesó `payment.status-changed` (`APPROVED`), registró el asiento `CREDIT` en `ledger_entries` y acreditó `availableCents` en PostgreSQL sin duplicados.
+```bash
+curl -i http://127.0.0.1:3000/v1/merchants/22222222-2222-4222-8222-222222222222/balance
+```
+- **Respuesta esperada**: `HTTP/1.1 200 OK`, cabecera `x-trace-id` y cuerpo JSON con el saldo en centavos enteros:
+```json
+{"merchantId":"22222222-2222-4222-8222-222222222222","accounts":[{"accountId":"33333333-3333-4333-8333-333333333333","code":"MAIN_MXN","name":"Cuenta Principal MXN","currency":"MXN","availableCents":"25000","pendingCents":"0","updatedAt":"..."}]}
+```
 
 ---
 

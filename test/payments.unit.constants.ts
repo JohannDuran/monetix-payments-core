@@ -33,6 +33,27 @@ export const TEST_OBSERVABILITY_FIXTURES = {
   EXPECTED_PROMETHEUS_CONTENT_TYPE: 'text/plain',
 } as const;
 
+export const TEST_PAYMENT_DOMAIN_FIXTURES = {
+  PAYMENT_ID: '11111111-1111-4111-8111-111111111111',
+  MERCHANT_ID: '22222222-2222-4222-8222-222222222222',
+  IDEMPOTENCY_KEY: 'idem-key-001',
+  REFERENCE: 'ORD-2026-0001',
+  AMOUNT_CENTS: 25_000n,
+  ALTERED_AMOUNT_CENTS: 30_000n,
+  ZERO_AMOUNT_CENTS: 0n,
+  CURRENCY_MXN: 'mxn',
+  EXPECTED_CURRENCY_MXN: 'MXN',
+  INVALID_CURRENCY: 'EUR',
+  VALID_CARD_TOKEN: 'tok_visa_4242_sandbox',
+  RAW_PAN_TOKEN: 'tok_4111111111111111',
+  MALFORMED_TOKEN: 'invalid_token',
+  ACQUIRER_TX_ID: 'acq_tx_987654',
+  ACQUIRER_REVERSAL_ID: 'acq_rev_123456',
+  DECLINE_REASON: 'INSUFFICIENT_FUNDS',
+  TIMEOUT_REASON: 'ACQUIRER_TIMEOUT_5000MS',
+  EXPECTED_HASH_LENGTH: 64,
+} as const;
+
 export const TEST_SUITE_LABELS = {
   DATABASE_SUITE: 'TypeORM Configuration (unit)',
   REJECTS_MISSING_DATABASE_URL: 'lanza error si DATABASE_URL no está configurada',
@@ -47,4 +68,12 @@ export const TEST_SUITE_LABELS = {
   HEALTH_RETURNS_OK: 'retorna status ok cuando PostgreSQL responde SELECT 1',
   HEALTH_THROWS_503_ON_DB_FAILURE: 'lanza 503 ServiceUnavailable cuando PostgreSQL falla',
   METRICS_EXPOSES_PROMETHEUS_COUNTERS: 'registra y exporta métricas HTTP en formato Prometheus',
+  PAYMENT_DOMAIN_SUITE: 'Payments Domain: Money, CardToken, Hash & PaymentOrder (unit)',
+  MONEY_VALIDATES_CENTS_AND_CURRENCY:
+    'valida centavos enteros positivos y normaliza la moneda ISO-4217',
+  CARD_TOKEN_REJECTS_RAW_PAN: 'acepta tok_ opaco y rechaza tokens con formato PAN o sin prefijo',
+  HASH_DETECTS_PAYLOAD_CHANGES:
+    'genera SHA-256 determinista y detecta cambios en el cuerpo para HTTP 422',
+  PAYMENT_ORDER_TRANSITIONS:
+    'aplica transiciones válidas (APPROVED, DECLINED, PENDING_REVERSAL -> REVERSED) y bloquea inválidas',
 } as const;

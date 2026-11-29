@@ -1,0 +1,85 @@
+export const DOMAIN_PAYMENT_STATUS = {
+  PENDING: 'PENDING',
+  APPROVED: 'APPROVED',
+  DECLINED: 'DECLINED',
+  PENDING_REVERSAL: 'PENDING_REVERSAL',
+  REVERSED: 'REVERSED',
+} as const;
+
+export type DomainPaymentStatus =
+  (typeof DOMAIN_PAYMENT_STATUS)[keyof typeof DOMAIN_PAYMENT_STATUS];
+
+export const PAYMENT_STATUS_TRANSITIONS: Readonly<
+  Record<DomainPaymentStatus, readonly DomainPaymentStatus[]>
+> = {
+  [DOMAIN_PAYMENT_STATUS.PENDING]: [
+    DOMAIN_PAYMENT_STATUS.APPROVED,
+    DOMAIN_PAYMENT_STATUS.DECLINED,
+    DOMAIN_PAYMENT_STATUS.PENDING_REVERSAL,
+  ],
+  [DOMAIN_PAYMENT_STATUS.PENDING_REVERSAL]: [DOMAIN_PAYMENT_STATUS.REVERSED],
+  [DOMAIN_PAYMENT_STATUS.APPROVED]: [],
+  [DOMAIN_PAYMENT_STATUS.DECLINED]: [],
+  [DOMAIN_PAYMENT_STATUS.REVERSED]: [],
+};
+
+export const PAYMENT_PUBLISHABLE_STATUSES: ReadonlySet<DomainPaymentStatus> = new Set([
+  DOMAIN_PAYMENT_STATUS.APPROVED,
+  DOMAIN_PAYMENT_STATUS.DECLINED,
+  DOMAIN_PAYMENT_STATUS.REVERSED,
+]);
+
+export const PAYMENT_MONEY_RULES = {
+  MIN_AMOUNT_CENTS: 1n,
+  CURRENCY_LENGTH: 3,
+  SUPPORTED_CURRENCIES: ['MXN', 'USD'] as const,
+} as const;
+
+export const PAYMENT_CARD_TOKEN_RULES = {
+  REQUIRED_PREFIX: 'tok_',
+  MIN_LENGTH: 8,
+  MAX_LENGTH: 128,
+  ALLOWED_PATTERN: /^tok_[A-Za-z0-9_-]{4,124}$/,
+  PAN_LIKE_PATTERN: /(?:\d[ -]?){13,19}/,
+} as const;
+
+export const PAYMENT_HASH_CONFIG = {
+  ALGORITHM: 'sha256',
+  ENCODING: 'hex',
+} as const;
+
+export const PAYMENT_EVENTS = {
+  STATUS_CHANGED_TOPIC: 'payment.status-changed',
+} as const;
+
+export const PAYMENT_ACQUIRER_RULES = {
+  TIMEOUT_MS: 5_000,
+} as const;
+
+export const PAYMENT_ERROR_CODES = {
+  INVALID_AMOUNT: 'PAYMENT_INVALID_AMOUNT',
+  INVALID_CURRENCY: 'PAYMENT_INVALID_CURRENCY',
+  INVALID_CARD_TOKEN: 'PAYMENT_INVALID_CARD_TOKEN',
+  INVALID_STATE_TRANSITION: 'PAYMENT_INVALID_STATE_TRANSITION',
+  IDEMPOTENCY_CONFLICT: 'PAYMENT_IDEMPOTENCY_CONFLICT',
+  MERCHANT_NOT_FOUND: 'PAYMENT_MERCHANT_NOT_FOUND',
+  PAYMENT_IN_PROGRESS: 'PAYMENT_IN_PROGRESS',
+} as const;
+
+export const PAYMENT_ERROR_MESSAGES = {
+  AMOUNT_MUST_BE_POSITIVE: 'Amount in cents must be a positive integer greater than zero.',
+  UNSUPPORTED_CURRENCY: 'Currency must be a valid 3-letter ISO-4217 supported currency.',
+  INVALID_CARD_TOKEN: 'cardToken must be an opaque token starting with tok_ and never a raw card.',
+  INVALID_STATE_TRANSITION_PREFIX: 'Invalid payment state transition:',
+  IDEMPOTENCY_CONFLICT: 'Idempotency-Key was already used with a different request payload.',
+  MERCHANT_NOT_FOUND: 'Merchant does not exist or is inactive.',
+  PAYMENT_IN_PROGRESS: 'A payment with this Idempotency-Key is currently being processed.',
+} as const;
+
+export const PAYMENT_PORT_TOKENS = {
+  PAYMENT_REPOSITORY: 'PAYMENT_REPOSITORY_PORT',
+  IDEMPOTENCY_CACHE: 'IDEMPOTENCY_CACHE_PORT',
+  ACQUIRER_CLIENT: 'ACQUIRER_CLIENT_PORT',
+  EVENT_PUBLISHER: 'PAYMENT_EVENT_PUBLISHER_PORT',
+  REVERSAL_SCHEDULER: 'REVERSAL_SCHEDULER_PORT',
+} as const;

@@ -39,7 +39,7 @@ jobs:
       - name: Instalar dependencias y auditar CVEs
         run: |
           pnpm install --frozen-lockfile
-          pnpm audit --audit-level=high
+          pnpm audit --audit-level=moderate
 
       - name: Linter Rust (Biome), Build y Tests Unitarios
         run: |

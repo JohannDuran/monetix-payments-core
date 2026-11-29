@@ -1,2 +1,2 @@
-pnpm audit --audit-level=high
+pnpm audit --audit-level=moderate
 pnpm run test:unit

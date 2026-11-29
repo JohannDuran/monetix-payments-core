@@ -98,14 +98,17 @@ AWS_SECRET_ACCESS_KEY="dummy_local_secret"
 ACQUIRER_SECRET_NAME="monetix/local/payments/acquirer"
 ```
 
-### Paso 2 — Instalar dependencias, levantar infraestructura y aplicar migraciones
+### Paso 2 — Instalar dependencias, levantar infraestructura, migraciones y seed demo
 
 ```bash
 pnpm install
 docker compose up -d
 pnpm run migration:run
 pnpm run migration:show
+pnpm run seed:merchant
 ```
+
+> **Tópicos Kafka sin auto-creación:** al ejecutar `docker compose up -d`, el servicio `monetix-kafka-init` corre [/scripts/kafka/init-topics.sh](file:///Users/johannalbertoduranlarios/Library/Mobile%20Documents/com~apple~CloudDocs/REPOS/monetix/monetix-payments-core/scripts/kafka/init-topics.sh) para crear `payment.status-changed` y `payment.status-changed.dlq` (3 particiones c/u). Para entornos AWS MSK (staging/producción), el equivalente declarativo en IaC vive en `/infra/terraform/kafka/`.
 
 ### Paso 3 — Levantar el servidor en desarrollo
 
@@ -184,23 +187,56 @@ curl -i -X POST http://127.0.0.1:3000/v1/payments \
 - **Respuesta esperada**: `HTTP/1.1 400 Bad Request` con `"amount must be an integer number"` en `message`.
 
 #### 5. Rechazo `404` cuando el comercio no existe o está inactivo
-- **Para qué sirve**: validar integridad referencial contra PostgreSQL y mensaje neutro anti-enumeración (OWASP API1).
+- **Para qué sirve**: validar integridad referencial contra PostgreSQL y mensaje neutro anti-enumeración (OWASP API1) usando un `merchantId` inexistente.
 ```bash
 curl -i -X POST http://127.0.0.1:3000/v1/payments \
   -H "Content-Type: application/json" \
   -H "Idempotency-Key: test-404-001" \
-  -d '{"merchantId":"22222222-2222-4222-8222-222222222222","amount":25000,"currency":"MXN","reference":"ORD-001","cardToken":"tok_visa_sandbox_4242"}'
+  -d '{"merchantId":"99999999-9999-4999-8999-999999999999","amount":25000,"currency":"MXN","reference":"ORD-001","cardToken":"tok_visa_sandbox_4242"}'
 ```
 - **Respuesta esperada**: `HTTP/1.1 404 Not Found`:
 ```json
 {"statusCode":404,"error":"Not Found","message":"Merchant does not exist or is inactive.","path":"/v1/payments","timestamp":"..."}
 ```
 
-#### 6. Flujo completo (una vez ejecutado el seed de comercio demo y los tópicos Kafka)
-- **Cobro aprobado (`201 Created`)**: mismo payload anterior con comercio sembrado → `status: "APPROVED"`, `amount: "25000"` y evento `payment.status-changed` en Kafka.
-- **Replay idempotente (`200 OK`)**: repetir exactamente el mismo `curl` con la misma `Idempotency-Key` → devuelve el mismo `id` con header `X-Idempotency-Replayed: true` sin volver a cobrar.
-- **Conflicto de payload (`422 Unprocessable Entity`)**: repetir la misma `Idempotency-Key` cambiando `amount` (ej. `99900`) → `HTTP/1.1 422 Unprocessable Entity` (`Idempotency-Key was already used with a different request payload.`).
-- **Timeout > 5s y reverso asíncrono**: usar `"cardToken": "tok_timeout_sandbox"` → responde `status: "PENDING_REVERSAL"` a los 5 segundos y agenda el job en BullMQ; al consultar `GET /v1/payments/<id>` tras ~2 segundos responde `status: "REVERSED"`.
+#### 6. Cobro aprobado (`201`), Replay idempotente (`200`), Conflicto (`422`) y Timeout/Reverso (`PENDING_REVERSAL` → `REVERSED`)
+- **Pre-requisito**: haber ejecutado `pnpm run seed:merchant` (crea el comercio demo `22222222-2222-4222-8222-222222222222` y su cuenta `MAIN_MXN`).
+
+1. **Cobro aprobado (`201 Created`)**:
+```bash
+curl -i -X POST http://127.0.0.1:3000/v1/payments \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: idem-demo-001" \
+  -d '{"merchantId":"22222222-2222-4222-8222-222222222222","amount":25000,"currency":"MXN","reference":"ORD-DEMO-001","cardToken":"tok_visa_sandbox_4242"}'
+```
+- **Respuesta esperada**: `HTTP/1.1 201 Created` con `"status":"APPROVED"`, `"amount":25000` y publicación del evento `payment.status-changed` en Kafka.
+
+2. **Replay idempotente (`200 OK` sin doble cobro)**:
+```bash
+curl -i -X POST http://127.0.0.1:3000/v1/payments \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: idem-demo-001" \
+  -d '{"merchantId":"22222222-2222-4222-8222-222222222222","amount":25000,"currency":"MXN","reference":"ORD-DEMO-001","cardToken":"tok_visa_sandbox_4242"}'
+```
+- **Respuesta esperada**: `HTTP/1.1 200 OK`, cabecera `X-Idempotency-Replayed: true` y exactamente el mismo `id` y `acquirerTxId` del cobro original.
+
+3. **Conflicto de payload (`422 Unprocessable Entity`)**:
+```bash
+curl -i -X POST http://127.0.0.1:3000/v1/payments \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: idem-demo-001" \
+  -d '{"merchantId":"22222222-2222-4222-8222-222222222222","amount":99900,"currency":"MXN","reference":"ORD-DEMO-001","cardToken":"tok_visa_sandbox_4242"}'
+```
+- **Respuesta esperada**: `HTTP/1.1 422 Unprocessable Entity` (`"Idempotency-Key was already used with a different request payload."`).
+
+4. **Timeout > 5s y reverso asíncrono vía BullMQ (`PENDING_REVERSAL` → `REVERSED`)**:
+```bash
+curl -i -X POST http://127.0.0.1:3000/v1/payments \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: idem-timeout-001" \
+  -d '{"merchantId":"22222222-2222-4222-8222-222222222222","amount":15000,"currency":"MXN","reference":"ORD-TIMEOUT-001","cardToken":"tok_timeout_sandbox_4242"}'
+```
+- **Respuesta esperada**: tras ~5 segundos responde `HTTP/1.1 201 Created` con `"status":"PENDING_REVERSAL"`. Al consultar `GET /v1/payments/<PAYMENT_ID>` ~2 segundos después, responde `HTTP/1.1 200 OK` con `"status":"REVERSED"`.
 
 ---
 

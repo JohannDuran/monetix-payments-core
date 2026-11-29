@@ -16,6 +16,7 @@ import { RedisIdempotencyCache } from './infrastructure/cache/redis-idempotency.
 import { SecretsService } from './infrastructure/gateways/secrets.service';
 import { SimulatedAcquirerClient } from './infrastructure/gateways/simulated-acquirer.client';
 import { PaymentsController } from './infrastructure/http/payments.controller';
+import { StrictIntegerAmountPipe } from './infrastructure/http/strict-integer-amount.pipe';
 import { NestPaymentLogger } from './infrastructure/logging/nest-payment.logger';
 import { KafkaPaymentEventPublisher } from './infrastructure/messaging/kafka-payment-publisher.adapter';
 import { TypeOrmPaymentRepository } from './infrastructure/persistence/typeorm-payment.repository';
@@ -26,6 +27,7 @@ import { BullMqReversalWorker } from './infrastructure/queues/reversal-queue.wor
   imports: [TypeOrmModule.forFeature([PaymentOrderEntity, MerchantEntity])],
   controllers: [PaymentsController],
   providers: [
+    StrictIntegerAmountPipe,
     SecretsService,
     {
       provide: PAYMENT_PORT_TOKENS.PAYMENT_REPOSITORY,

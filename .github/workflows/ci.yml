@@ -41,9 +41,8 @@ jobs:
           pnpm install --frozen-lockfile
           pnpm audit --audit-level=high
 
-      - name: Linter Rust (Biome), Prisma Generate, Build y Tests Unitarios
+      - name: Linter Rust (Biome), Build y Tests Unitarios
         run: |
           pnpm run lint
-          pnpm exec prisma generate
           pnpm run build
           pnpm run test:unit

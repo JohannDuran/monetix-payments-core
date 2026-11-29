@@ -1,13 +1,8 @@
 allowBuilds:
   '@biomejs/biome': true
   '@nestjs/core': true
-  '@prisma/client': true
-  '@prisma/engines': true
   esbuild: false
-  prisma: true
 overrides:
   body-parser: '^1.20.9'
-  effect: '^3.22.1'
   lodash: '^4.18.1'
   multer: '^2.5.0'
-

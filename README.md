@@ -11,7 +11,7 @@ Core de procesamiento de pagos idempotente diseñado con **Arquitectura Hexagona
 - **Idempotencia y Colas**: Redis 7 (`ioredis` para caché + lock distribuido `SET NX PX`) y **BullMQ** (reversos asíncronos deduplicados por `jobId` con backoff exponencial).
 - **Mensajería**: Apache Kafka (`kafkajs`, productor idempotente, `allowAutoTopicCreation: false`, particionado por `merchantId`, aprovisionamiento explícito vía Docker init en local y Terraform para AWS MSK en producción).
 - **Gestión de Secretos**: AWS Secrets Manager (`@aws-sdk/client-secrets-manager`, emulado en local con LocalStack en región `mx-central-1`).
-- **Observabilidad y Calidad**: `/health`, `/metrics` (Prometheus con `prom-client`), Biome, validador AST de TSDoc (`scripts/check-tsdoc.ts`), Husky (`pre-commit`, `commit-msg`, `pre-push`), Semgrep PCI-DSS y Jest.
+- **Observabilidad, Documentación y Calidad**: `/health`, `/metrics` (Prometheus con `prom-client`), **OpenAPI + Redoc** (`/docs` y `/openapi.json`), Biome, validador AST de TSDoc (`scripts/check-tsdoc.ts`), Husky (`pre-commit`, `commit-msg`, `pre-push`), Semgrep PCI-DSS y Jest.
 
 ---
 

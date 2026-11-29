@@ -15,6 +15,7 @@ Antes de responder, planificar o escribir código en este repositorio, aplica si
    - **Constantes externalizadas en archivos `*.constants.ts`**: sin importar qué archivo se cree o modifique, nunca declares constantes de configuración, valores por defecto, claves de entorno, mensajes o literales mágicos dentro del archivo de lógica. Crea siempre un archivo de constantes dedicado (`<nombre>.constants.ts`) con objetos inmutables (`as const`) que agrupen sus variables y valores, e impórtalos en el archivo correspondiente.
    - Respeta las reglas de `/biome.json`, `/commitlint.config.ts` y `/.husky/pre-push`.
    - **Documentación TSDoc obligatoria**: toda función o método nuevo o modificado en `/src` debe incluir un bloque TSDoc (`/** descripción, @param, @returns */`) validado por `pnpm run check:tsdoc` antes de cada push.
+   - **Trazabilidad obligatoria (`trace-id`)**: toda petición HTTP entrante, log estructurado, error devuelto por `ExceptionFilter`, llamada saliente y evento publicado en Kafka debe propagar y registrar un `trace-id` (`x-trace-id`), respetando el orden de NestJS (*Middleware* para generar/extraer y adjuntar en request/respuesta, *Custom Decorator* `@TraceId()` para leerlo limpio, *Interceptor* y *ExceptionFilter* para incluirlo en logs/respuestas sanitizadas sin exponer datos PCI-DSS) y externalizando cabeceras, defaults y claves en `*.constants.ts`.
 
 3. **Formato de entrega**:
    - Responde siempre en español técnico claro.

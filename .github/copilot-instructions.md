@@ -19,3 +19,4 @@ Todo código generado o modificado en este repositorio DEBE cumplir estrictament
    - Usar exclusivamente `volta` + `pnpm` + `typeorm` + `biome` + TypeScript (`.ts`). Prohibido `console.log` (usar `Logger` con sanitización PCI-DSS).
    - Externaliza constantes, claves de entorno, defaults y mensajes en archivos `*.constants.ts` con objetos `as const`.
    - Documenta con TSDoc (`/** ... @param ... @returns */`) toda función o método nuevo o modificado en `/src` y usa rutas con `/` inicial al referenciar archivos del repo.
+   - Propaga y registra `trace-id` (`x-trace-id`) en flujos HTTP, logs, respuestas de error y eventos/mensajes entre servicios, manteniendo la sanitización PCI-DSS y externalizando nombres de headers y claves en archivos `*.constants.ts`.

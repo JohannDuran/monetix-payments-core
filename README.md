@@ -282,3 +282,16 @@ docker build -t monetix-payments-core:local .
 
 ### Uso de herramientas de IA
 Durante el desarrollo se utilizó un asistente de IA generativa como apoyo de *pair programming* para acelerar la estructuración de código boilerplate, redacción de pruebas unitarias, validadores estáticos (TSDoc/Biome) y documentación técnica. Toda la arquitectura, decisiones de seguridad PCI-DSS, diseño de idempotencia, concurrencia, revisión de código y pruebas en local fueron supervisadas, auditadas y validadas directamente por el autor del repositorio.
+
+---
+
+## 8. Parte C — Preguntas Escritas
+
+### 1. El comercio reintenta un cobro y Redis se reinició entre ambos intentos. ¿Cómo garantizas que no haya doble cargo?
+Como redis unicamente sirve para responder rapido, lo real siempre estára en bdd, entonces si no existe en redis se va a buscarlo en bdd, y al tener el mismo idepotency key y la bdd solo permite un unico registro por (comercio + idepotency key) se regresa el estado en el que se encuentra la transaccion (en caso de ser el mismo payload, si es diferente payload con mismo key se regresa el 422) no se genera una nueva y se actualiza en redis.
+
+### 2. ¿Qué datos de tarjeta se pueden almacenar y bajo qué condiciones? ¿Por qué el CVV no se puede guardar, ni siquiera cifrado?
+Despues de la retroalimentacion en vivo en la ultima videollamada me puse a investigar sobre PCI-DSS y ver que es el estándar internacional de seguridad creado, los datos sencibles como el CVV PIN y banda es PROHIBIDO guardarlos en bdd, ya que por normativa podria costarle multas a la empresa y sansiones legales de $37.5 millones de pesos aprox, ademas los numero de tarjetas se guardan unicamente CORTADO en texto plano o encriptado completo.
+
+### 3. Describe cómo desplegarías este servicio en AWS (EKS) y dónde guardarías secretos y llaves.
+Las aplicaciones van dockerizadas utilizando EKS, los secretos se guardan en AWS Secrets Manager incluso podria utilizarse ParameterStore guardando unicamente textos no sencibles en parameters, y son accesibles a estos unicamente con persmios de roles, las aplicaciones y bdd no pueden ser publicas, unicamente accecibles por una vpn, a diferencia de los servicios que consumen los clientes esos deben ser expuestos por https y deberan tener un balanceador de carga. y los roles de IAM unicmente pueden ser de lectura.

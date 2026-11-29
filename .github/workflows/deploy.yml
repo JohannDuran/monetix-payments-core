@@ -24,6 +24,6 @@ jobs:
           script: |
             cd "$VPS_APP_DIR"
             git pull origin Release
-            docker compose up -d --build
+            docker compose -f docker-compose.prod.yml up -d --build
         env:
           VPS_APP_DIR: ${{ secrets.VPS_APP_DIR }}

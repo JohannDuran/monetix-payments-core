@@ -9,6 +9,7 @@
     "start:dev": "ts-node -r tsconfig-paths/register src/main.ts",
     "lint": "biome check .",
     "format": "biome format --write .",
+    "check:tsdoc": "ts-node scripts/check-tsdoc.ts",
     "test": "jest --runInBand",
     "test:unit": "jest --runInBand test/payments.unit.spec.ts",
     "test:e2e": "jest --runInBand test/payments.e2e-spec.ts",

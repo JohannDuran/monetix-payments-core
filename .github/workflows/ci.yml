@@ -44,5 +44,6 @@ jobs:
       - name: Linter Rust (Biome), Build y Tests Unitarios
         run: |
           pnpm run lint
+          pnpm run check:tsdoc
           pnpm run build
           pnpm run test:unit

@@ -11,6 +11,12 @@ import { type Observable, tap } from 'rxjs';
 import { MetricsService } from './metrics.service';
 import { OBSERVABILITY_METRICS } from './observability.constants';
 
+/**
+ * Resuelve una etiqueta de ruta estable para Prometheus evitando cardinalidad alta por parámetros.
+ *
+ * @param request - Petición HTTP de Express.
+ * @returns Plantilla de ruta normalizada o etiqueta desconocida.
+ */
 function resolveRouteLabel(request: Request): string {
   const routePath =
     typeof request.route === 'object' &&
@@ -31,6 +37,13 @@ function resolveRouteLabel(request: Request): string {
 export class MetricsInterceptor implements NestInterceptor {
   constructor(@Inject(MetricsService) private readonly metricsService: MetricsService) {}
 
+  /**
+   * Mide la latencia de cada petición HTTP y registra respuestas exitosas y errores en `MetricsService`.
+   *
+   * @param context - Contexto de ejecución de NestJS.
+   * @param next - Siguiente manejador en el pipeline de interceptores.
+   * @returns Observable de la respuesta original instrumentado con métricas.
+   */
   intercept(context: ExecutionContext, next: CallHandler): Observable<unknown> {
     const httpContext = context.switchToHttp();
     const request = httpContext.getRequest<Request>();

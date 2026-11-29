@@ -4,6 +4,12 @@ import {
   PCI_SANITIZER_REPLACEMENTS,
 } from './pci-sanitizer.constants';
 
+/**
+ * Enmascara posibles secuencias numéricas con longitud de PAN (13 a 19 dígitos) dentro de un texto.
+ *
+ * @param input - Cadena de texto potencialmente expuesta en logs o respuestas.
+ * @returns Cadena con cualquier candidato a PAN reemplazado por un marcador seguro.
+ */
 function redactPanCandidates(input: string): string {
   return input.replace(PCI_SANITIZER_PATTERNS.PAN_CANDIDATE, (match: string) => {
     const digitsOnly = match.replace(PCI_SANITIZER_PATTERNS.NON_DIGIT, '');
@@ -17,6 +23,14 @@ function redactPanCandidates(input: string): string {
   });
 }
 
+/**
+ * Recorre recursivamente cualquier estructura para redactar campos sensibles y evitar ciclos.
+ *
+ * @param value - Valor a sanitizar.
+ * @param depth - Profundidad actual de recursión.
+ * @param seen - Conjunto de objetos ya visitados para detectar referencias circulares.
+ * @returns Representación segura lista para serialización en logs.
+ */
 function sanitizeInternal(value: unknown, depth: number, seen: WeakSet<object>): unknown {
   if (value === null || value === undefined) {
     return value;
@@ -59,10 +73,22 @@ function sanitizeInternal(value: unknown, depth: number, seen: WeakSet<object>):
   return output;
 }
 
+/**
+ * Sanitiza un mensaje de texto plano antes de emitirlo en logs o respuestas HTTP.
+ *
+ * @param message - Mensaje original.
+ * @returns Mensaje sanitizado conforme a PCI-DSS.
+ */
 export function sanitizeTextForLogs(message: string): string {
   return redactPanCandidates(message);
 }
 
+/**
+ * Sanitiza recursivamente cualquier payload estructurado eliminando secretos y posibles PAN.
+ *
+ * @param payload - Objeto, arreglo o primitivo a registrar.
+ * @returns Estructura segura sin datos sensibles.
+ */
 export function sanitizeForLogs(payload: unknown): unknown {
   return sanitizeInternal(payload, 0, new WeakSet<object>());
 }

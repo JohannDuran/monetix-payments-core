@@ -32,6 +32,14 @@ export class MetricsService {
     });
   }
 
+  /**
+   * Registra el conteo y la latencia en segundos de una petición HTTP procesada.
+   *
+   * @param method - Método HTTP (`GET`, `POST`, etc.).
+   * @param route - Ruta normalizada de Express.
+   * @param statusCode - Código de estado HTTP respondido.
+   * @param durationSeconds - Duración total en segundos.
+   */
   recordHttpRequest(
     method: string,
     route: string,
@@ -48,10 +56,20 @@ export class MetricsService {
     this.httpRequestDurationSeconds.observe(labels, durationSeconds);
   }
 
+  /**
+   * Serializa todas las métricas recolectadas por el registro de Prometheus.
+   *
+   * @returns Snapshot en formato texto de Prometheus.
+   */
   async getMetrics(): Promise<string> {
     return this.registry.metrics();
   }
 
+  /**
+   * Devuelve el encabezado `Content-Type` oficial del registro de Prometheus.
+   *
+   * @returns Tipo MIME para respuestas `/metrics`.
+   */
   getContentType(): string {
     return this.registry.contentType;
   }

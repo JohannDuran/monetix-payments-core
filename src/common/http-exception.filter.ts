@@ -18,10 +18,23 @@ export interface SanitizedHttpErrorResponse {
   timestamp: string;
 }
 
+/**
+ * Valida en tiempo de ejecución si un valor desconocido es un objeto indexable no nulo.
+ *
+ * @param value - Valor a comprobar.
+ * @returns `true` cuando el valor es un objeto no nulo.
+ */
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
 }
 
+/**
+ * Extrae y sanitiza el mensaje seguro para clientes HTTP desde el cuerpo de una `HttpException`.
+ *
+ * @param responseBody - Respuesta cruda devuelta por `HttpException.getResponse()`.
+ * @param fallback - Mensaje de respaldo cuando no existe un campo `message` explícito.
+ * @returns Mensaje sanitizado en formato cadena o arreglo de cadenas.
+ */
 function extractClientMessage(responseBody: unknown, fallback: string): string | string[] {
   if (typeof responseBody === 'string') {
     return sanitizeTextForLogs(responseBody);
@@ -40,6 +53,13 @@ function extractClientMessage(responseBody: unknown, fallback: string): string |
   return sanitizeTextForLogs(fallback);
 }
 
+/**
+ * Extrae el nombre del error HTTP desde el cuerpo de la excepción o devuelve el respaldo.
+ *
+ * @param responseBody - Respuesta cruda de la excepción.
+ * @param fallback - Nombre de error por defecto.
+ * @returns Etiqueta de error para la respuesta JSON.
+ */
 function extractErrorName(responseBody: unknown, fallback: string): string {
   if (isRecord(responseBody) && typeof responseBody.error === 'string') {
     return responseBody.error;
@@ -51,6 +71,12 @@ function extractErrorName(responseBody: unknown, fallback: string): string {
 export class GlobalHttpExceptionFilter implements ExceptionFilter {
   private readonly logger = new Logger(GlobalHttpExceptionFilter.name);
 
+  /**
+   * Intercepta cualquier excepción HTTP o no controlada, registra el evento sanitizado y responde JSON uniforme.
+   *
+   * @param exception - Excepción capturada por NestJS.
+   * @param host - Contexto de argumentos de la petición actual.
+   */
   catch(exception: unknown, host: ArgumentsHost): void {
     const ctx = host.switchToHttp();
     const response = ctx.getResponse<Response>();

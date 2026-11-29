@@ -13,6 +13,13 @@ export interface DatabaseEnvSource {
   get(key: string): string | undefined;
 }
 
+/**
+ * Parsea un entero positivo seguro desde una variable de configuración o devuelve el respaldo.
+ *
+ * @param rawValue - Valor crudo de entorno.
+ * @param fallback - Valor por defecto cuando la entrada es inválida o ausente.
+ * @returns Entero positivo seguro.
+ */
 function parsePositiveInt(rawValue: string | number | undefined, fallback: number): number {
   if (typeof rawValue === 'number') {
     return Number.isSafeInteger(rawValue) && rawValue > 0 ? rawValue : fallback;
@@ -26,6 +33,12 @@ function parsePositiveInt(rawValue: string | number | undefined, fallback: numbe
   return fallback;
 }
 
+/**
+ * Construye las opciones de `DataSource` de TypeORM con pool `pg`, `synchronize: false` y logs PCI-safe.
+ *
+ * @param source - Proveedor abstracto de variables de entorno.
+ * @returns Configuración completa `DataSourceOptions` para PostgreSQL.
+ */
 export function buildTypeOrmOptions(source: DatabaseEnvSource): DataSourceOptions {
   const url = (
     source.get(DATABASE_ENV_KEYS.DATABASE_URL) ??
@@ -65,12 +78,23 @@ export function buildTypeOrmOptions(source: DatabaseEnvSource): DataSourceOption
   };
 }
 
+/**
+ * Construye las opciones de TypeORM leyendo las variables desde `ConfigService` de NestJS.
+ *
+ * @param configService - Servicio de configuración inyectado por NestJS.
+ * @returns Configuración `DataSourceOptions` para `TypeOrmModule`.
+ */
 export function buildTypeOrmOptionsFromConfig(configService: ConfigService): DataSourceOptions {
   return buildTypeOrmOptions({
     get: (key: string) => configService.get<string>(key),
   });
 }
 
+/**
+ * Construye las opciones de TypeORM leyendo directamente desde `process.env` para el CLI de migraciones.
+ *
+ * @returns Configuración `DataSourceOptions` para `AppDataSource`.
+ */
 export function buildTypeOrmOptionsFromEnv(): DataSourceOptions {
   return buildTypeOrmOptions({
     get: (key: string) => process.env[key],

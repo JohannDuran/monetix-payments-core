@@ -13,6 +13,7 @@ Antes de responder, planificar o escribir código en este repositorio, aplica si
    - Maneja todos los montos monetarios exclusivamente como enteros (`Int`) o `BigInt` en centavos (`amountCents`, `availableCents`), nunca flotantes ni `Decimal` de JS.
    - **Constantes externalizadas en archivos `*.constants.ts`**: sin importar qué archivo se cree o modifique, nunca declares constantes de configuración, valores por defecto, claves de entorno, mensajes o literales mágicos dentro del archivo de lógica. Crea siempre un archivo de constantes dedicado (`<nombre>.constants.ts`) con objetos inmutables (`as const`) que agrupen sus variables y valores, e impórtalos en el archivo correspondiente (manteniendo la separación hexagonal para que `domain/` nunca importe de `infrastructure/`).
    - Respeta las reglas de `/biome.json`, `/commitlint.config.ts` y `/.husky/pre-push`.
+   - **Documentación TSDoc obligatoria**: toda función o método nuevo o modificado en `/src` debe incluir un bloque TSDoc (`/** descripción, @param, @returns */`) validado por `pnpm run check:tsdoc` antes de cada push.
 
 3. **Formato de entrega**:
    - Responde siempre en español técnico claro.

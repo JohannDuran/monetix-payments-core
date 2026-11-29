@@ -1,2 +1,3 @@
 pnpm audit --audit-level=moderate
+pnpm run check:tsdoc
 pnpm run test:unit

@@ -11,6 +11,12 @@ import {
   MAIN_VALIDATION_PIPE_OPTIONS,
 } from './main.constants';
 
+/**
+ * Convierte el valor de puerto recibido por configuración en un entero TCP válido.
+ *
+ * @param rawValue - Valor crudo del puerto desde variables de entorno.
+ * @returns Puerto válido entre 1 y 65535, o el puerto por defecto configurado.
+ */
 function parsePort(rawValue: string | number | undefined): number {
   if (typeof rawValue === 'number') {
     return Number.isSafeInteger(rawValue) &&
@@ -32,6 +38,11 @@ function parsePort(rawValue: string | number | undefined): number {
   return MAIN_DEFAULTS.PORT;
 }
 
+/**
+ * Registra middlewares de seguridad (`helmet`), validación global estricta y shutdown hooks.
+ *
+ * @param app - Instancia de la aplicación NestJS a configurar.
+ */
 export function configureApp(app: INestApplication): void {
   app.use(helmet());
   app.useGlobalPipes(
@@ -44,6 +55,9 @@ export function configureApp(app: INestApplication): void {
   app.enableShutdownHooks();
 }
 
+/**
+ * Inicializa la aplicación NestJS y comienza a escuchar tráfico HTTP en el host y puerto configurados.
+ */
 async function bootstrap(): Promise<void> {
   const logger = new Logger(MAIN_DEFAULTS.LOGGER_CONTEXT);
   const app = await NestFactory.create(AppModule);

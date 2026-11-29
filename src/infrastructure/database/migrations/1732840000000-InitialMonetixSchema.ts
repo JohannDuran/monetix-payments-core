@@ -3,6 +3,11 @@ import type { MigrationInterface, QueryRunner } from 'typeorm';
 export class InitialMonetixSchema1732840000000 implements MigrationInterface {
   name = 'InitialMonetixSchema1732840000000';
 
+  /**
+   * Crea los enums, tablas, índices únicos de idempotencia y llaves foráneas del esquema inicial de Monetix.
+   *
+   * @param queryRunner - Ejecutor transaccional de queries de TypeORM.
+   */
   public async up(queryRunner: QueryRunner): Promise<void> {
     await queryRunner.query(`
       CREATE TYPE "payment_status_enum" AS ENUM (
@@ -134,6 +139,11 @@ export class InitialMonetixSchema1732840000000 implements MigrationInterface {
     `);
   }
 
+  /**
+   * Revierte por completo las tablas, índices y enums creados en la migración inicial.
+   *
+   * @param queryRunner - Ejecutor transaccional de queries de TypeORM.
+   */
   public async down(queryRunner: QueryRunner): Promise<void> {
     await queryRunner.query('DROP TABLE "processed_events"');
     await queryRunner.query('DROP INDEX "IDX_ledger_entries_payment_order_id"');

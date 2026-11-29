@@ -18,6 +18,11 @@ export interface HealthCheckResponse {
 export class HealthController {
   constructor(@InjectDataSource() private readonly dataSource: DataSource) {}
 
+  /**
+   * Verifica la disponibilidad de PostgreSQL ejecutando un ping liviano (`SELECT 1`).
+   *
+   * @returns Estado de salud del servicio y de la base de datos.
+   */
   @Get()
   async check(): Promise<HealthCheckResponse> {
     const timestamp = new Date().toISOString();

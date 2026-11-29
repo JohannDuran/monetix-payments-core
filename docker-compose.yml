@@ -68,7 +68,6 @@ services:
       - '127.0.0.1:4566:4566'
     environment:
       SERVICES: secretsmanager
-      DEFAULT_REGION: ${AWS_REGION:-mx-central-1}
       AWS_DEFAULT_REGION: ${AWS_REGION:-mx-central-1}
       AWS_REGION: ${AWS_REGION:-mx-central-1}
       ACQUIRER_SECRET_NAME: ${ACQUIRER_SECRET_NAME:-monetix/prod/payments/acquirer}
@@ -79,7 +78,8 @@ services:
       test: ['CMD', 'curl', '-fsS', 'http://localhost:4566/_localstack/health']
       interval: 5s
       timeout: 5s
-      retries: 15
+      start_period: 30s
+      retries: 25
 
 volumes:
   monetix_pg_data:

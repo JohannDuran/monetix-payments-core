@@ -14,7 +14,7 @@
     "check": "pnpm run lint && pnpm run check:tsdoc && pnpm run build && pnpm run test:unit && pnpm run audit:all",
     "check:fix": "biome check --write . && pnpm run check",
     "test": "jest --runInBand",
-    "test:unit": "jest --runInBand test/payments.unit.spec.ts",
+    "test:unit": "jest --runInBand test/payments.unit.spec.ts test/settlement.unit.spec.ts",
     "test:e2e": "jest --runInBand test/payments.e2e-spec.ts",
     "typeorm": "ts-node -r tsconfig-paths/register ./node_modules/typeorm/cli.js",
     "migration:run": "ts-node -r tsconfig-paths/register ./node_modules/typeorm/cli.js migration:run -d src/infrastructure/database/data-source.ts",

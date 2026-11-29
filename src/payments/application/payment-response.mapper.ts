@@ -51,9 +51,13 @@ export function toStoredResponseRecord(response: PaymentOrderResponse): Record<s
  * Construye el evento `payment.status-changed` con un `eventId` determinista por `(paymentId, status)`.
  *
  * @param order - Orden de pago cuyo estado es publicable (`APPROVED`, `DECLINED` o `REVERSED`).
+ * @param traceId - Identificador de trazabilidad HTTP opcional para propagar a Kafka.
  * @returns Evento listo para publicarse en Kafka.
  */
-export function toPaymentStatusChangedEvent(order: PaymentOrder): PaymentStatusChangedEvent {
+export function toPaymentStatusChangedEvent(
+  order: PaymentOrder,
+  traceId?: string,
+): PaymentStatusChangedEvent {
   return {
     eventId: `${order.id}${PAYMENT_APPLICATION_EVENTS.EVENT_ID_SEPARATOR}${order.status}`,
     eventType: PAYMENT_APPLICATION_EVENTS.STATUS_CHANGED_TYPE,
@@ -65,5 +69,6 @@ export function toPaymentStatusChangedEvent(order: PaymentOrder): PaymentStatusC
     currency: order.money.currency,
     status: order.status,
     acquirerTxId: order.acquirerTxId,
+    ...(traceId ? { traceId } : {}),
   };
 }

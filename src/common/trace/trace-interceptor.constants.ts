@@ -13,3 +13,8 @@ export const TRACE_ERROR_RESPONSE_KEYS = {
   TIMESTAMP: 'timestamp',
   PATH: 'path',
 } as const;
+
+export const TRACE_ERROR_MESSAGES = {
+  INTERNAL_SERVER_ERROR: 'Internal server error',
+  REQUEST_ERROR: 'Request error',
+} as const;

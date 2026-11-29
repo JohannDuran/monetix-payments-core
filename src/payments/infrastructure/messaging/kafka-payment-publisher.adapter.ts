@@ -96,6 +96,7 @@ export class KafkaPaymentEventPublisher
             [KAFKA_PAYMENT_PUBLISHER_HEADERS.EVENT_ID]: event.eventId,
             [KAFKA_PAYMENT_PUBLISHER_HEADERS.EVENT_TYPE]: event.eventType,
             [KAFKA_PAYMENT_PUBLISHER_HEADERS.OCCURRED_AT]: event.occurredAt,
+            ...(event.traceId ? { [KAFKA_PAYMENT_PUBLISHER_HEADERS.TRACE_ID]: event.traceId } : {}),
           },
         },
       ],

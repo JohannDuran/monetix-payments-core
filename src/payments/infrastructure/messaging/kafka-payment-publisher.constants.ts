@@ -19,6 +19,7 @@ export const KAFKA_PAYMENT_PUBLISHER_HEADERS = {
   EVENT_ID: 'event-id',
   EVENT_TYPE: 'event-type',
   OCCURRED_AT: 'occurred-at',
+  TRACE_ID: 'x-trace-id',
 } as const;
 
 export const KAFKA_PAYMENT_PUBLISHER_LOG_MESSAGES = {

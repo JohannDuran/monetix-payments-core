@@ -33,6 +33,7 @@ export interface CreatePaymentCommand {
   currency: string;
   reference: string;
   cardToken: string;
+  traceId?: string;
 }
 
 export interface CreatePaymentResult {
@@ -149,7 +150,9 @@ export class CreatePaymentUseCase {
       await this.tryWriteCache(merchantId, idempotencyKey, requestHash, storedRecord);
 
       if (order.shouldPublishStatusChangedEvent()) {
-        await this.eventPublisher.publishStatusChanged(toPaymentStatusChangedEvent(order));
+        await this.eventPublisher.publishStatusChanged(
+          toPaymentStatusChangedEvent(order, command.traceId),
+        );
       } else if (order.status === DOMAIN_PAYMENT_STATUS.PENDING_REVERSAL) {
         this.reversalScheduler.scheduleReversal(order.id);
       }

@@ -1,10 +1,8 @@
-import { type MiddlewareConsumer, Module, type NestModule } from '@nestjs/common';
+import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { APP_CONFIG_OPTIONS, APP_THROTTLER_DEFAULTS } from './app.constants';
-import { CORRELATION_ID_CONFIG } from './common/correlation-id.constants';
-import { CorrelationIdMiddleware } from './common/correlation-id.middleware';
 import { TraceExceptionFilter } from './common/trace/trace-exception.filter';
 import { TraceInterceptor } from './common/trace/trace.interceptor';
 import { TraceModule } from './common/trace/trace.module';
@@ -51,13 +49,4 @@ import { PaymentsModule } from './payments/payments.module';
     },
   ],
 })
-export class AppModule implements NestModule {
-  /**
-   * Registra los middlewares HTTP globales antes de Guards, Interceptors y Pipes.
-   *
-   * @param consumer - Consumidor de middlewares provisto por NestJS.
-   */
-  public configure(consumer: MiddlewareConsumer): void {
-    consumer.apply(CorrelationIdMiddleware).forRoutes(CORRELATION_ID_CONFIG.ROUTES_PATTERN);
-  }
-}
+export class AppModule {}

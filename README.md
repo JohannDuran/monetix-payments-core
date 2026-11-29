@@ -47,8 +47,9 @@ flowchart LR
 ## 3. Seguridad, PCI-DSS v4.0.1 y Configuración Fail-Fast
 
 - **Cero datos sensibles de tarjeta (SAD)**: el contrato solo acepta `cardToken` opaco (`tok_...`). El Value Object `CardToken` rechaza cualquier secuencia similar a un PAN (13–19 dígitos) y `ValidationPipe` (`whitelist: true`, `forbidNonWhitelisted: true`) bloquea cualquier propiedad extra no declarada.
-- **Cero punto flotante para dinero**: todos los montos se reciben como enteros en centavos (`25000` = \$250.00 MXN) y se manejan en dominio y PostgreSQL como `bigint` / `BIGINT`.
-- **Logs sanitizados**: `sanitizeForLogs` y `sanitizeTextForLogs` redactan claves sensibles y cualquier secuencia de 13–19 dígitos antes de emitir logs o respuestas. Los errores `500` siempre devuelven `"Internal server error"` sin filtrar detalles internos.
+- **Cero punto flotante para dinero**: todos los montos se reciben como enteros en centavos (`25000` = \$250.00 MXN) y se manejan en dominio y PostgreSQL como `bigint` / `BIGINT`. Además, `StrictIntegerAmountPipe` inspecciona el JSON crudo (`rawBody: true`) y rechaza con `400 Bad Request` valores como `250.00` o `2.5e2` antes de que `JSON.parse` los convierta silenciosamente a entero.
+- **Trazabilidad obligatoria (`x-trace-id`)**: `TraceModule` (`TraceMiddleware` → `@TraceId()` → `TraceInterceptor` → `TraceExceptionFilter`) genera o propaga `x-trace-id` en cada petición HTTP, log estructurado, respuesta de error sanitizada y headers de eventos Kafka (`payment.status-changed`).
+- **Logs sanitizados**: `sanitizeForLogs` y `sanitizeTextForLogs` redactan claves sensibles y cualquier secuencia de 13–19 dígitos antes de emitir logs o respuestas en `TraceExceptionFilter`. Los errores `500` siempre devuelven `"Internal server error"` sin filtrar detalles internos.
 - **Fail-Fast (12-Factor App)**: ningún adaptador tiene hosts, brokers, regiones ni secretos hardcodeados. Si falta una variable crítica (`DATABASE_URL`, `REDIS_URL`, `REVERSAL_QUEUE_NAME`, `KAFKA_BROKERS`, `KAFKA_CLIENT_ID`, `AWS_REGION`, `ACQUIRER_SECRET_NAME`), la aplicación falla al arrancar con un error explícito.
 - **Zero secrets en Git**: `.env` está ignorado en `.gitignore`; cualquier ejemplo en este README usa exclusivamente valores *dummy*.
 

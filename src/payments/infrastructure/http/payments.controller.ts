@@ -14,6 +14,7 @@ import {
   UnprocessableEntityException,
 } from '@nestjs/common';
 import type { Response } from 'express';
+import { TraceId } from '../../../common/trace/trace-id.decorator';
 import { CreatePaymentUseCase } from '../../application/create-payment.use-case';
 import { GetPaymentQuery } from '../../application/get-payment.query';
 import type { PaymentOrderResponse } from '../../application/payment-response.mapper';
@@ -80,6 +81,7 @@ export class PaymentsController {
    *
    * @param dto - Payload validado del cobro en centavos enteros estrictos.
    * @param idempotencyKey - Cabecera `Idempotency-Key` extraída y validada por `@IdempotencyKey()`.
+   * @param traceId - Identificador de trazabilidad `x-trace-id` extraído por `@TraceId()`.
    * @param response - Objeto `Response` de Express en modo `passthrough`.
    * @returns Estado y datos de la orden de pago.
    */
@@ -87,6 +89,7 @@ export class PaymentsController {
   public async createPayment(
     @Body(StrictIntegerAmountPipe) dto: CreatePaymentDto,
     @IdempotencyKey() idempotencyKey: string,
+    @TraceId() traceId: string,
     @Res({ passthrough: true }) response: Response,
   ): Promise<PaymentOrderResponse> {
     try {
@@ -97,6 +100,7 @@ export class PaymentsController {
         currency: dto.currency,
         reference: dto.reference,
         cardToken: dto.cardToken,
+        traceId,
       });
 
       if (result.replayed) {

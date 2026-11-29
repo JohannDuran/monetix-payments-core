@@ -11,6 +11,7 @@ export interface PaymentStatusChangedEvent {
   currency: string;
   status: DomainPaymentStatus;
   acquirerTxId: string | null;
+  traceId?: string;
 }
 
 export interface PaymentEventPublisherPort {

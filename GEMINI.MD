@@ -3,7 +3,7 @@
 Antes de responder, planificar o escribir código en este repositorio, aplica siempre todo lo ya configurado en el workspace sin esperar a que el usuario te lo recuerde:
 
 1. **Artefactos obligatorios del workspace (Skills, MCP, Agentes y PCI DSS)**:
-   - Consulta y aplica las skills disponibles en `/.agent/skills/` y `/.agents/skills/` (incluyendo `prisma-cli`, `prisma-client-api`, `prisma-driver-adapter-implementation`, `prisma-postgres`, `prisma-orm-setup` y cualquier `SKILL.md` local).
+   - Consulta y aplica las skills disponibles en `/.github/skills/` (incluyendo `payment-resilience-qa`) y cualquier `SKILL.md` local.
    - Utiliza los servidores MCP configurados en `/.mcp.json` cuando necesites validar esquema, documentación oficial o estado de herramientas.
    - Antes de crear o modificar flujos de pago, webhooks, DTOs, modelos o logs, audita los cambios contra `/security/pci-dss-rules.yml` y las directrices de `pci-guardian.agent.md` (prohibido persistir o loguear PAN completo, CVV/CVC o track data).
 

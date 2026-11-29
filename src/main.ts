@@ -60,7 +60,7 @@ export function configureApp(app: INestApplication): void {
  */
 async function bootstrap(): Promise<void> {
   const logger = new Logger(MAIN_DEFAULTS.LOGGER_CONTEXT);
-  const app = await NestFactory.create(AppModule);
+  const app = await NestFactory.create(AppModule, { rawBody: true });
   configureApp(app);
 
   const configService = app.get(ConfigService);

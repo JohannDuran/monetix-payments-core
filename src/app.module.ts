@@ -7,6 +7,7 @@ import { GlobalHttpExceptionFilter } from './common/http-exception.filter';
 import { DatabaseModule } from './infrastructure/database/database.module';
 import { MetricsInterceptor } from './observability/metrics.interceptor';
 import { ObservabilityModule } from './observability/observability.module';
+import { PaymentsModule } from './payments/payments.module';
 
 @Module({
   imports: [
@@ -24,6 +25,7 @@ import { ObservabilityModule } from './observability/observability.module';
     }),
     DatabaseModule,
     ObservabilityModule,
+    PaymentsModule,
   ],
   providers: [
     {

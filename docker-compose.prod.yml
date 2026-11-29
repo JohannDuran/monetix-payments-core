@@ -1,0 +1,18 @@
+services:
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: monetix-payments-api
+    restart: unless-stopped
+    env_file:
+      - .env
+    ports:
+      - "127.0.0.1:3004:3000"
+    networks:
+      - monetix_infra
+
+networks:
+  monetix_infra:
+    name: monetix-payments-core_default
+    external: true

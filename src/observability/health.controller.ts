@@ -1,7 +1,9 @@
 import { Controller, Get, ServiceUnavailableException } from '@nestjs/common';
+import { ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { SkipThrottle } from '@nestjs/throttler';
 import { InjectDataSource } from '@nestjs/typeorm';
 import type { DataSource } from 'typeorm';
+import { OPENAPI_TAGS } from '../docs/openapi.constants';
 import { OBSERVABILITY_HEALTH, OBSERVABILITY_ROUTES } from './observability.constants';
 
 export interface HealthCheckResponse {
@@ -13,6 +15,7 @@ export interface HealthCheckResponse {
   };
 }
 
+@ApiTags(OPENAPI_TAGS.OBSERVABILITY.NAME)
 @SkipThrottle()
 @Controller(OBSERVABILITY_ROUTES.HEALTH)
 export class HealthController {
@@ -24,6 +27,13 @@ export class HealthController {
    * @returns Estado de salud del servicio y de la base de datos.
    */
   @Get()
+  @ApiOperation({
+    summary: 'Healthcheck del servicio y PostgreSQL',
+    description:
+      'Ejecuta un ping liviano (`SELECT 1`) contra PostgreSQL y devuelve el estado de salud.',
+  })
+  @ApiResponse({ status: 200, description: 'Servicio y base de datos operativos.' })
+  @ApiResponse({ status: 503, description: 'Base de datos temporalmente no disponible.' })
   async check(): Promise<HealthCheckResponse> {
     const timestamp = new Date().toISOString();
 

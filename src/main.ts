@@ -4,6 +4,7 @@ import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
 import helmet from 'helmet';
 import { AppModule } from './app.module';
+import { setupOpenApiAndRedoc } from './docs/openapi.setup';
 import {
   MAIN_DEFAULTS,
   MAIN_ENV_KEYS,
@@ -52,6 +53,7 @@ export function configureApp(app: INestApplication): void {
       transform: MAIN_VALIDATION_PIPE_OPTIONS.TRANSFORM,
     }),
   );
+  setupOpenApiAndRedoc(app);
   app.enableShutdownHooks();
 }
 

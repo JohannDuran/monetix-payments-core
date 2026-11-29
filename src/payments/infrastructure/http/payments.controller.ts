@@ -13,8 +13,10 @@ import {
   Res,
   UnprocessableEntityException,
 } from '@nestjs/common';
+import { ApiHeader, ApiOperation, ApiParam, ApiResponse, ApiTags } from '@nestjs/swagger';
 import type { Response } from 'express';
 import { TraceId } from '../../../common/trace/trace-id.decorator';
+import { OPENAPI_TAGS } from '../../../docs/openapi.constants';
 import { CreatePaymentUseCase } from '../../application/create-payment.use-case';
 import { GetPaymentQuery } from '../../application/get-payment.query';
 import type { PaymentOrderResponse } from '../../application/payment-response.mapper';
@@ -65,6 +67,7 @@ function mapDomainErrorToHttp(error: unknown): never {
   throw error;
 }
 
+@ApiTags(OPENAPI_TAGS.PAYMENTS.NAME)
 @Controller(PAYMENTS_HTTP_ROUTES.BASE)
 export class PaymentsController {
   constructor(
@@ -86,6 +89,47 @@ export class PaymentsController {
    * @returns Estado y datos de la orden de pago.
    */
   @Post()
+  @ApiOperation({
+    summary: 'Crear y procesar un cobro idempotente',
+    description:
+      'Procesa un cobro en centavos enteros con idempotencia en 2 niveles (Redis + PostgreSQL), timeout de 5s en adquirente, reverso asíncrono vía BullMQ y publicación de evento Kafka `payment.status-changed`.',
+  })
+  @ApiHeader({
+    name: 'Idempotency-Key',
+    required: true,
+    description: 'Llave única de idempotencia generada por el comercio para evitar doble cobro.',
+    example: 'idem-demo-001',
+  })
+  @ApiHeader({
+    name: 'x-trace-id',
+    required: false,
+    description:
+      'Identificador opcional de trazabilidad distribuida (se genera UUIDv4 si se omite).',
+    example: 'trace-demo-001',
+  })
+  @ApiResponse({
+    status: 201,
+    description: 'Cobro procesado por primera vez (APPROVED, DECLINED o PENDING_REVERSAL).',
+  })
+  @ApiResponse({
+    status: 200,
+    description:
+      'Respuesta original reproducida por idempotencia (header X-Idempotency-Replayed: true).',
+  })
+  @ApiResponse({
+    status: 400,
+    description:
+      'Payload inválido, monto decimal (ej. 250.00), falta Idempotency-Key o campo no permitido.',
+  })
+  @ApiResponse({ status: 404, description: 'El comercio no existe o está inactivo.' })
+  @ApiResponse({
+    status: 409,
+    description: 'Existe otro cobro concurrente en curso con la misma Idempotency-Key.',
+  })
+  @ApiResponse({
+    status: 422,
+    description: 'Misma Idempotency-Key reutilizada con un payload distinto.',
+  })
   public async createPayment(
     @Body(StrictIntegerAmountPipe) dto: CreatePaymentDto,
     @IdempotencyKey() idempotencyKey: string,
@@ -126,6 +170,19 @@ export class PaymentsController {
    * @returns Representación actual de la orden de pago.
    */
   @Get(PAYMENTS_HTTP_ROUTES.BY_ID)
+  @ApiOperation({
+    summary: 'Consultar el estado actual de una orden de pago',
+    description:
+      'Obtiene el estado actualizado de un pago (útil para verificar la transición PENDING_REVERSAL → REVERSED).',
+  })
+  @ApiParam({
+    name: PAYMENTS_HTTP_ROUTES.ID_PARAM,
+    description: 'UUID de la orden de pago.',
+    example: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+  })
+  @ApiResponse({ status: 200, description: 'Orden de pago encontrada.' })
+  @ApiResponse({ status: 400, description: 'El parámetro id no es un UUID válido.' })
+  @ApiResponse({ status: 404, description: 'Orden de pago no encontrada.' })
   public async getPayment(
     @Param(PAYMENTS_HTTP_ROUTES.ID_PARAM, ParseUUIDPipe) id: string,
   ): Promise<PaymentOrderResponse> {

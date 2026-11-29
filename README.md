@@ -110,7 +110,7 @@ pnpm run migration:show
 pnpm run seed:merchant
 ```
 
-> **Tópicos Kafka sin auto-creación:** al ejecutar `docker compose up -d`, el servicio `monetix-kafka-init` corre [/scripts/kafka/init-topics.sh](file:///Users/johannalbertoduranlarios/Library/Mobile%20Documents/com~apple~CloudDocs/REPOS/monetix/monetix-payments-core/scripts/kafka/init-topics.sh) para crear `payment.status-changed` y `payment.status-changed.dlq` (3 particiones c/u). Para entornos AWS MSK (staging/producción), el equivalente declarativo en IaC vive en `/infra/terraform/kafka/`.
+> **Tópicos Kafka sin auto-creación:** al ejecutar `docker compose up -d`, el servicio `monetix-kafka-init` corre `/scripts/kafka/init-topics.sh` para crear `payment.status-changed` y `payment.status-changed.dlq` (3 particiones c/u). Para entornos AWS MSK (staging/producción), el equivalente declarativo en IaC vive en `/infra/terraform/kafka/`.
 
 ### Paso 3 — Levantar el servidor en desarrollo
 
@@ -140,7 +140,8 @@ Comandos individuales disponibles:
 - `pnpm run lint` — verifica estilo, `noConsoleLog` y `noExplicitAny` con Biome.
 - `pnpm run check:tsdoc` — garantiza que ninguna función o método en `/src` carezca de bloque TSDoc.
 - `pnpm run build` — compila TypeScript hacia `/dist`.
-- `pnpm run test:unit` — ejecuta las pruebas unitarias (`/test/payments.unit.spec.ts`).
+- `pnpm run test:unit` — ejecuta las 24 pruebas unitarias (`/test/payments.unit.spec.ts` y `/test/settlement.unit.spec.ts`).
+- `pnpm run test:e2e` — ejecuta las 8 pruebas E2E con Supertest (`/test/payments.e2e-spec.ts`) contra PostgreSQL, Redis, BullMQ y Kafka reales.
 - `pnpm run audit:all` — ejecuta `pnpm audit --audit-level=low` (0 vulnerabilidades permitidas).
 
 ---
@@ -252,15 +253,26 @@ curl -i http://127.0.0.1:3000/v1/merchants/22222222-2222-4222-8222-222222222222/
 
 ---
 
-### 5.3 Integración en pruebas automáticas E2E (`Supertest + Jest`)
+### 5.3 Suite automatizada Unitaria + E2E (`Supertest + Jest`)
 
-**Sí es válido y es una práctica recomendada en producción** convertir exactamente estos escenarios `curl` en pruebas de integración automatizadas (`/test/payments.e2e-spec.ts` ejecutables con `pnpm run test:e2e`):
-- Las pruebas **unitarias** (`/test/payments.unit.spec.ts`) validan en < 2 segundos el dominio y los casos de uso con puertos mockeados.
-- Las pruebas **E2E** (`/test/payments.e2e-spec.ts` con `supertest`) levantan `AppModule` real con `ValidationPipe`, `helmet`, `GlobalHttpExceptionFilter`, PostgreSQL, Redis y BullMQ, verificando automáticamente en cada cambio los códigos `400`, `404`, `201`, `200` (tras `redis.flushall()`), `422` y el timeout `PENDING_REVERSAL` → `REVERSED`.
+Todos los escenarios críticos de resiliencia y seguridad están cubiertos automáticamente:
+- **Unitarias (`pnpm run test:unit` — 24 tests en < 2s):** validan en memoria el dominio puro y los casos de uso de `payments` y `settlement`, el sanitizador PCI-DSS, TypeORM config y observabilidad.
+- **E2E (`pnpm run test:e2e` — 8 tests con `supertest`):** levantan `AppModule` real con `{ rawBody: true }`, `ValidationPipe`, `StrictIntegerAmountPipe`, `helmet`, `TraceModule`, `TraceExceptionFilter`, PostgreSQL, Redis, BullMQ y Kafka, verificando automáticamente `GET /health` + `x-trace-id`, `400` sin `Idempotency-Key`, `400` con `"amount": 250.00`, `400` anti-PAN/`forbidNonWhitelisted`, `404`, `201` + `redis.flushall()` → `200` replay + `422`, timeout `>5s` → `PENDING_REVERSAL` → `REVERSED`, y `GET /v1/merchants/:merchantId/balance`.
 
 ---
 
-## 6. Supuestos Técnicos y Uso de Herramientas de IA
+## 6. Contenedorización (Docker) y CI/CD
+
+- **Imagen de producción (`/Dockerfile`)**: build *multi-stage* en `node:24-alpine` con `pnpm prune --prod`, usuario sin privilegios (`USER node`), `HEALTHCHECK` hacia `/health` y exclusión estricta de `.env`/artefactos vía `/.dockerignore`.
+```bash
+docker build -t monetix-payments-core:local .
+```
+- **CI DevSecOps (`/.github/workflows/ci.yml`)**: ejecuta Gitleaks, Semgrep PCI-DSS (`/security/pci-dss-rules.yml`), Trivy, `pnpm audit`, Biome, `check:tsdoc`, `build` y `test:unit`.
+- **CD (`/.github/workflows/deploy.yml`)**: despliega automáticamente la rama `Release` en VPS vía SSH + `docker compose up -d --build`.
+
+---
+
+## 7. Supuestos Técnicos y Uso de Herramientas de IA
 
 ### Supuestos tomados
 1. **Unidad monetaria**: el campo `amount` de `POST /v1/payments` se recibe como entero en centavos (ej. `25000` = \$250.00 MXN) y se persiste como `BIGINT` para eliminar errores de redondeo de punto flotante.

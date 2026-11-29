@@ -5,7 +5,9 @@ import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { APP_CONFIG_OPTIONS, APP_THROTTLER_DEFAULTS } from './app.constants';
 import { CORRELATION_ID_CONFIG } from './common/correlation-id.constants';
 import { CorrelationIdMiddleware } from './common/correlation-id.middleware';
-import { GlobalHttpExceptionFilter } from './common/http-exception.filter';
+import { TraceExceptionFilter } from './common/trace/trace-exception.filter';
+import { TraceInterceptor } from './common/trace/trace.interceptor';
+import { TraceModule } from './common/trace/trace.module';
 import { DatabaseModule } from './infrastructure/database/database.module';
 import { MetricsInterceptor } from './observability/metrics.interceptor';
 import { ObservabilityModule } from './observability/observability.module';
@@ -26,6 +28,7 @@ import { PaymentsModule } from './payments/payments.module';
       ],
     }),
     DatabaseModule,
+    TraceModule,
     ObservabilityModule,
     PaymentsModule,
   ],
@@ -36,7 +39,11 @@ import { PaymentsModule } from './payments/payments.module';
     },
     {
       provide: APP_FILTER,
-      useClass: GlobalHttpExceptionFilter,
+      useClass: TraceExceptionFilter,
+    },
+    {
+      provide: APP_INTERCEPTOR,
+      useClass: TraceInterceptor,
     },
     {
       provide: APP_INTERCEPTOR,

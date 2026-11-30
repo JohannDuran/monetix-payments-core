@@ -76,6 +76,23 @@ services:
       - ./scripts/kafka/init-topics.sh:/init-topics.sh:ro
     entrypoint: ['/bin/bash', '/init-topics.sh']
     restart: 'no'
+  
+  kafka-ui-viewer:
+    image: provectuslabs/kafka-ui:v0.7.2
+    container_name: monetix-kafka-ui-viewer
+    restart: unless-stopped
+    ports:
+      - '127.0.0.1:8081:8080'
+    environment:
+      KAFKA_CLUSTERS_0_NAME: monetix
+      KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka:29092
+      KAFKA_CLUSTERS_0_READONLY: 'true'
+      AUTH_TYPE: LOGIN_FORM
+      SPRING_SECURITY_USER_NAME: viewer
+      SPRING_SECURITY_USER_PASSWORD: ${KAFKA_UI_VIEWER_PASSWORD:?falta KAFKA_UI_VIEWER_PASSWORD}
+    depends_on:
+      kafka:
+        condition: service_healthy
 
   localstack:
     image: localstack/localstack:4

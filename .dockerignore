@@ -1,0 +1,14 @@
+.git
+.github
+.agent
+.husky
+.env
+.env.*
+node_modules
+dist
+coverage
+test
+infra
+scripts
+*.md
+.DS_Store

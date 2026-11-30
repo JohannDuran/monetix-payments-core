@@ -5,6 +5,9 @@
     "enabled": true,
     "rules": {
       "recommended": true,
+      "style": {
+        "useImportType": "off"
+      },
       "suspicious": {
         "noConsoleLog": "error",
         "noExplicitAny": "error"
@@ -27,6 +30,6 @@
     }
   },
   "files": {
-    "ignore": ["node_modules", "dist", "coverage", "prisma/migrations"]
+    "ignore": ["node_modules", "dist", "coverage", ".cache"]
   }
 }

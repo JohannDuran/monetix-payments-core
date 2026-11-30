@@ -1,10 +1,13 @@
 import type { INestApplication } from '@nestjs/common';
 import { DocumentBuilder, type OpenAPIObject, SwaggerModule } from '@nestjs/swagger';
 import type { Express, Request, Response } from 'express';
+import { AUTH_HTTP } from '../common/auth/auth.constants';
 import {
   OPENAPI_METADATA,
   OPENAPI_ROUTES,
   OPENAPI_TAGS,
+  REDOC_AUTH_FIELD,
+  REDOC_PROTECTED_PATH_PREFIX,
   REDOC_SANDBOX_SCENARIOS,
   REDOC_UI_CONFIG,
 } from './openapi.constants';
@@ -19,7 +22,12 @@ import {
 function buildRedocHtml(document: OpenAPIObject): string {
   const serializedOptions = JSON.stringify(REDOC_UI_CONFIG.OPTIONS);
   const serializedSpec = JSON.stringify(document).replace(/</g, '\\u003c');
-  const serializedScenarios = JSON.stringify(REDOC_SANDBOX_SCENARIOS).replace(/</g, '\\u003c');
+  const scenariosWithAuth = REDOC_SANDBOX_SCENARIOS.map((scenario) =>
+    scenario.pathTemplate.startsWith(REDOC_PROTECTED_PATH_PREFIX)
+      ? { ...scenario, fields: [REDOC_AUTH_FIELD, ...scenario.fields] }
+      : scenario,
+  );
+  const serializedScenarios = JSON.stringify(scenariosWithAuth).replace(/</g, '\\u003c');
 
   return `<!DOCTYPE html>
 <html lang="es">
@@ -652,6 +660,10 @@ export function setupOpenApiAndRedoc(app: INestApplication): void {
     .setTitle(OPENAPI_METADATA.TITLE)
     .setDescription(OPENAPI_METADATA.DESCRIPTION)
     .setVersion(OPENAPI_METADATA.VERSION)
+    .addBearerAuth(
+      { type: 'http', scheme: 'bearer', bearerFormat: AUTH_HTTP.OPENAPI_BEARER_FORMAT },
+      AUTH_HTTP.OPENAPI_SCHEME_NAME,
+    )
     .addTag(OPENAPI_TAGS.PAYMENTS.NAME, OPENAPI_TAGS.PAYMENTS.DESCRIPTION)
     .addTag(OPENAPI_TAGS.SETTLEMENT.NAME, OPENAPI_TAGS.SETTLEMENT.DESCRIPTION)
     .addTag(OPENAPI_TAGS.OBSERVABILITY.NAME, OPENAPI_TAGS.OBSERVABILITY.DESCRIPTION)

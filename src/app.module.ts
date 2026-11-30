@@ -3,6 +3,7 @@ import { ConfigModule } from '@nestjs/config';
 import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { APP_CONFIG_OPTIONS, APP_THROTTLER_DEFAULTS } from './app.constants';
+import { MerchantJwtGuard } from './common/auth/merchant-jwt.guard';
 import { TraceExceptionFilter } from './common/trace/trace-exception.filter';
 import { TraceInterceptor } from './common/trace/trace.interceptor';
 import { TraceModule } from './common/trace/trace.module';
@@ -36,6 +37,10 @@ import { SettlementModule } from './settlement/settlement.module';
     {
       provide: APP_GUARD,
       useClass: ThrottlerGuard,
+    },
+    {
+      provide: APP_GUARD,
+      useClass: MerchantJwtGuard,
     },
     {
       provide: APP_FILTER,

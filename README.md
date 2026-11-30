@@ -49,6 +49,7 @@ flowchart LR
 - **Cero datos sensibles de tarjeta (SAD)**: el contrato solo acepta `cardToken` opaco (`tok_...`). El Value Object `CardToken` rechaza cualquier secuencia similar a un PAN (13–19 dígitos) y `ValidationPipe` (`whitelist: true`, `forbidNonWhitelisted: true`) bloquea cualquier propiedad extra no declarada.
 - **Cero punto flotante para dinero**: todos los montos se reciben como enteros en centavos (`25000` = \$250.00 MXN) y se manejan en dominio y PostgreSQL como `bigint` / `BIGINT`. Además, `StrictIntegerAmountPipe` inspecciona el JSON crudo (`rawBody: true`) y rechaza con `400 Bad Request` valores como `250.00` o `2.5e2` antes de que `JSON.parse` los convierta silenciosamente a entero.
 - **Trazabilidad obligatoria (`x-trace-id`)**: `TraceModule` (`TraceMiddleware` → `@TraceId()` → `TraceInterceptor` → `TraceExceptionFilter`) genera o propaga `x-trace-id` en cada petición HTTP, log estructurado, respuesta de error sanitizada y headers de eventos Kafka (`payment.status-changed`).
+- **Autenticación por comercio (JWT HS256)**: `MerchantJwtGuard` es un *guard* global que exige `Authorization: Bearer <jwt>` en todos los endpoints `/v1/*` (`/health` y `/metrics` quedan públicos con `@Public()`). El `sub` del token es el UUID del comercio: si el `merchantId` del body (o de la ruta de saldo) no coincide responde `403`, y un `GET /v1/payments/:id` de otro comercio responde `404`. La firma se valida en tiempo constante, solo se acepta `alg: HS256` y el token debe traer `exp`. `JWT_SECRET` (mínimo 32 caracteres) es obligatorio al arrancar (fail-fast).
 - **Logs sanitizados**: `sanitizeForLogs` y `sanitizeTextForLogs` redactan claves sensibles y cualquier secuencia de 13–19 dígitos antes de emitir logs o respuestas en `TraceExceptionFilter`. Los errores `500` siempre devuelven `"Internal server error"` sin filtrar detalles internos.
 - **Fail-Fast (12-Factor App)**: ningún adaptador tiene hosts, brokers, regiones ni secretos hardcodeados. Si falta una variable crítica (`DATABASE_URL`, `REDIS_URL`, `REVERSAL_QUEUE_NAME`, `KAFKA_BROKERS`, `KAFKA_CLIENT_ID`, `AWS_REGION`, `ACQUIRER_SECRET_NAME`), la aplicación falla al arrancar con un error explícito.
 - **Zero secrets en Git**: `.env` está ignorado en `.gitignore`; cualquier ejemplo en este README usa exclusivamente valores *dummy*.
@@ -98,6 +99,9 @@ AWS_ENDPOINT_URL="http://127.0.0.1:4566"
 AWS_ACCESS_KEY_ID="dummy_local_key"
 AWS_SECRET_ACCESS_KEY="dummy_local_secret"
 ACQUIRER_SECRET_NAME="monetix/local/payments/acquirer"
+
+# Autenticación de comercios (JWT HS256, mínimo 32 caracteres)
+JWT_SECRET="<DUMMY_LOCAL_JWT_SECRET_DE_32_O_MAS_CARACTERES>"
 ```
 
 ### Paso 2 — Instalar dependencias, levantar infraestructura, migraciones y seed demo
@@ -117,6 +121,20 @@ pnpm run seed:merchant
 ```bash
 pnpm run start:dev
 ```
+
+### Paso 4 — Generar un token JWT de prueba
+
+Los endpoints `/v1/*` piden `Authorization: Bearer <token>`. En local se genera con el mismo `JWT_SECRET` del `.env`:
+
+```bash
+# Token del comercio demo (vigencia 1 hora por defecto)
+export TOKEN=$(pnpm --silent token:dev)
+
+# Token de otro comercio y vigencia en segundos: pnpm --silent token:dev <merchantId> <ttl>
+export TOKEN_404=$(pnpm --silent token:dev 99999999-9999-4999-8999-999999999999)
+```
+
+En `/docs` (Redoc) cada prueba en vivo tiene un campo `Authorization` donde se pega `Bearer <token>`.
 
 ---
 
@@ -148,7 +166,7 @@ Comandos individuales disponibles:
 
 ### 5.2 Pruebas manuales locales con `curl`
 
-Con el servidor levantado (`pnpm run start:dev`), puedes validar cada regla de negocio y seguridad directamente:
+Con el servidor levantado (`pnpm run start:dev`) y `$TOKEN` generado (Paso 4), puedes validar cada regla de negocio y seguridad directamente. Sin el header `Authorization` cualquier endpoint `/v1/*` responde `401 Unauthorized`.
 
 #### 1. Healthcheck y cabeceras de seguridad (`helmet`)
 - **Para qué sirve**: comprobar que la API responde, PostgreSQL acepta conexiones (`SELECT 1`) y `helmet` aplica cabeceras de endurecimiento HTTP.
@@ -171,6 +189,7 @@ curl -s http://127.0.0.1:3000/metrics | grep -E "monetix_http_(requests_total|re
 - **Para qué sirve**: confirmar que ningún cobro puede procesarse sin llave de idempotencia obligatoria.
 ```bash
 curl -i -X POST http://127.0.0.1:3000/v1/payments \
+  -H "Authorization: Bearer $TOKEN" \
   -H "Content-Type: application/json" \
   -d '{"merchantId":"22222222-2222-4222-8222-222222222222","amount":25000,"currency":"MXN","reference":"ORD-001","cardToken":"tok_visa_sandbox_4242"}'
 ```
@@ -183,6 +202,7 @@ curl -i -X POST http://127.0.0.1:3000/v1/payments \
 - **Para qué sirve**: verificar que el sistema rechaza montos flotantes (solo centavos enteros) y cualquier campo fuera del contrato DTO (protección PCI-DSS y mass-assignment).
 ```bash
 curl -i -X POST http://127.0.0.1:3000/v1/payments \
+  -H "Authorization: Bearer $TOKEN" \
   -H "Content-Type: application/json" \
   -H "Idempotency-Key: test-bad-001" \
   -d '{"merchantId":"22222222-2222-4222-8222-222222222222","amount":250.50,"currency":"MXN","reference":"ORD-001","cardToken":"tok_visa_sandbox_4242"}'
@@ -193,6 +213,7 @@ curl -i -X POST http://127.0.0.1:3000/v1/payments \
 - **Para qué sirve**: validar integridad referencial contra PostgreSQL y mensaje neutro anti-enumeración (OWASP API1) usando un `merchantId` inexistente.
 ```bash
 curl -i -X POST http://127.0.0.1:3000/v1/payments \
+  -H "Authorization: Bearer $TOKEN_404" \
   -H "Content-Type: application/json" \
   -H "Idempotency-Key: test-404-001" \
   -d '{"merchantId":"99999999-9999-4999-8999-999999999999","amount":25000,"currency":"MXN","reference":"ORD-001","cardToken":"tok_visa_sandbox_4242"}'
@@ -208,6 +229,7 @@ curl -i -X POST http://127.0.0.1:3000/v1/payments \
 1. **Cobro aprobado (`201 Created`)**:
 ```bash
 curl -i -X POST http://127.0.0.1:3000/v1/payments \
+  -H "Authorization: Bearer $TOKEN" \
   -H "Content-Type: application/json" \
   -H "Idempotency-Key: idem-demo-001" \
   -d '{"merchantId":"22222222-2222-4222-8222-222222222222","amount":25000,"currency":"MXN","reference":"ORD-DEMO-001","cardToken":"tok_visa_sandbox_4242"}'
@@ -217,6 +239,7 @@ curl -i -X POST http://127.0.0.1:3000/v1/payments \
 2. **Replay idempotente (`200 OK` sin doble cobro)**:
 ```bash
 curl -i -X POST http://127.0.0.1:3000/v1/payments \
+  -H "Authorization: Bearer $TOKEN" \
   -H "Content-Type: application/json" \
   -H "Idempotency-Key: idem-demo-001" \
   -d '{"merchantId":"22222222-2222-4222-8222-222222222222","amount":25000,"currency":"MXN","reference":"ORD-DEMO-001","cardToken":"tok_visa_sandbox_4242"}'
@@ -226,6 +249,7 @@ curl -i -X POST http://127.0.0.1:3000/v1/payments \
 3. **Conflicto de payload (`422 Unprocessable Entity`)**:
 ```bash
 curl -i -X POST http://127.0.0.1:3000/v1/payments \
+  -H "Authorization: Bearer $TOKEN" \
   -H "Content-Type: application/json" \
   -H "Idempotency-Key: idem-demo-001" \
   -d '{"merchantId":"22222222-2222-4222-8222-222222222222","amount":99900,"currency":"MXN","reference":"ORD-DEMO-001","cardToken":"tok_visa_sandbox_4242"}'
@@ -235,6 +259,7 @@ curl -i -X POST http://127.0.0.1:3000/v1/payments \
 4. **Timeout > 5s y reverso asíncrono vía BullMQ (`PENDING_REVERSAL` → `REVERSED`)**:
 ```bash
 curl -i -X POST http://127.0.0.1:3000/v1/payments \
+  -H "Authorization: Bearer $TOKEN" \
   -H "Content-Type: application/json" \
   -H "Idempotency-Key: idem-timeout-001" \
   -d '{"merchantId":"22222222-2222-4222-8222-222222222222","amount":15000,"currency":"MXN","reference":"ORD-TIMEOUT-001","cardToken":"tok_timeout_sandbox_4242"}'
@@ -244,7 +269,7 @@ curl -i -X POST http://127.0.0.1:3000/v1/payments \
 5. **Consulta CQRS de saldo acreditado del comercio (`GET /v1/merchants/:merchantId/balance`)**:
 - **Para qué sirve**: verificar que el consumidor Kafka de `settlement` procesó `payment.status-changed` (`APPROVED`), registró el asiento `CREDIT` en `ledger_entries` y acreditó `availableCents` en PostgreSQL sin duplicados.
 ```bash
-curl -i http://127.0.0.1:3000/v1/merchants/22222222-2222-4222-8222-222222222222/balance
+curl -i -H "Authorization: Bearer $TOKEN" http://127.0.0.1:3000/v1/merchants/22222222-2222-4222-8222-222222222222/balance
 ```
 - **Respuesta esperada**: `HTTP/1.1 200 OK`, cabecera `x-trace-id` y cuerpo JSON con el saldo en centavos enteros:
 ```json
@@ -278,10 +303,11 @@ docker build -t monetix-payments-core:local .
 1. **Unidad monetaria**: el campo `amount` de `POST /v1/payments` se recibe como entero en centavos (ej. `25000` = \$250.00 MXN) y se persiste como `BIGINT` para eliminar errores de redondeo de punto flotante.
 2. **Idempotencia en dos niveles**: Redis acelera los replays y provee lock distribuido (`SET NX PX`), mientras PostgreSQL (`UNIQUE(merchant_id, idempotency_key)` + `request_hash` SHA-256 + `response_payload` JSONB) actúa como fuente de verdad duradera si Redis falla o se reinicia.
 3. **Reversos asíncronos**: en lugar de `setTimeout` en memoria (que se perdería si el contenedor reinicia), los reversos por timeout se agendan en **BullMQ** usando `jobId = paymentId` (deduplicación entre réplicas) y reintentos con backoff exponencial.
-4. **Tópicos Kafka**: `allowAutoTopicCreation` se mantiene en `false`; los tópicos se aprovisionan explícitamente por infraestructura (script init en Docker Compose local y definición Terraform para AWS MSK en producción).
+4. **Autenticación**: se usa un JWT HS256 con secreto compartido porque el servicio es interno y no hay un proveedor de identidad en el alcance de la prueba. En producción el `JWT_SECRET` viviría en el gestor de secretos (o se migraría a RS256 con llaves públicas de un IdP) y los tokens los emitiría un servicio de autenticación, no este core. La verificación se implementó con `node:crypto` (HMAC-SHA256 + `timingSafeEqual`) para no agregar dependencias; cambiarla por `@nestjs/jwt` sería directo.
+5. **Tópicos Kafka**: `allowAutoTopicCreation` se mantiene en `false`; los tópicos se aprovisionan explícitamente por infraestructura (script init en Docker Compose local y definición Terraform para AWS MSK en producción).
 
 ### Uso de herramientas de IA
-Durante el desarrollo se utilizó un asistente de IA generativa como apoyo de *pair programming* para acelerar la estructuración de código boilerplate, redacción de pruebas unitarias, validadores estáticos (TSDoc/Biome) y documentación técnica. Toda la arquitectura, decisiones de seguridad PCI-DSS, diseño de idempotencia, concurrencia, revisión de código y pruebas en local fueron supervisadas, auditadas y validadas directamente por el autor del repositorio.
+Durante el desarrollo se utilizó un asistente de IA generativa como apoyo de *pair programming* para acelerar la estructuración de código boilerplate, redacción de pruebas unitarias, validadores estáticos (TSDoc/Biome) y documentación técnica. Toda la arquitectura, decisiones de seguridad PCI-DSS, diseño de idempotencia, concurrencia, revisión de código y pruebas en local fueron supervisadas, auditadas y validadas.
 
 ---
 

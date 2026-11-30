@@ -1,5 +1,6 @@
 export const E2E_ENV_KEYS = {
   REDIS_URL: 'REDIS_URL',
+  JWT_SECRET: 'JWT_SECRET',
 } as const;
 
 export const E2E_ROUTES = {
@@ -15,6 +16,8 @@ export const E2E_HEADERS = {
   IDEMPOTENCY_KEY: 'Idempotency-Key',
   IDEMPOTENCY_REPLAYED: 'x-idempotency-replayed',
   TRACE_ID: 'x-trace-id',
+  AUTHORIZATION: 'Authorization',
+  BEARER_PREFIX: 'Bearer ',
 } as const;
 
 export const E2E_IDS = {

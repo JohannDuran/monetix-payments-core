@@ -3,6 +3,7 @@ import { ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { SkipThrottle } from '@nestjs/throttler';
 import { InjectDataSource } from '@nestjs/typeorm';
 import type { DataSource } from 'typeorm';
+import { Public } from '../common/auth/public.decorator';
 import { OPENAPI_TAGS } from '../docs/openapi.constants';
 import { OBSERVABILITY_HEALTH, OBSERVABILITY_ROUTES } from './observability.constants';
 
@@ -16,6 +17,7 @@ export interface HealthCheckResponse {
 }
 
 @ApiTags(OPENAPI_TAGS.OBSERVABILITY.NAME)
+@Public()
 @SkipThrottle()
 @Controller(OBSERVABILITY_ROUTES.HEALTH)
 export class HealthController {

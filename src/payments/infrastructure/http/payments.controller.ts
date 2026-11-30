@@ -3,6 +3,7 @@ import {
   Body,
   ConflictException,
   Controller,
+  ForbiddenException,
   Get,
   HttpStatus,
   Inject,
@@ -13,8 +14,17 @@ import {
   Res,
   UnprocessableEntityException,
 } from '@nestjs/common';
-import { ApiHeader, ApiOperation, ApiParam, ApiResponse, ApiTags } from '@nestjs/swagger';
+import {
+  ApiBearerAuth,
+  ApiHeader,
+  ApiOperation,
+  ApiParam,
+  ApiResponse,
+  ApiTags,
+} from '@nestjs/swagger';
 import type { Response } from 'express';
+import { AUTH_HTTP, AUTH_HTTP_MESSAGES } from '../../../common/auth/auth.constants';
+import { AuthenticatedMerchantId } from '../../../common/auth/authenticated-merchant.decorator';
 import { TraceId } from '../../../common/trace/trace-id.decorator';
 import { OPENAPI_TAGS } from '../../../docs/openapi.constants';
 import { CreatePaymentUseCase } from '../../application/create-payment.use-case';
@@ -68,6 +78,8 @@ function mapDomainErrorToHttp(error: unknown): never {
 }
 
 @ApiTags(OPENAPI_TAGS.PAYMENTS.NAME)
+@ApiBearerAuth(AUTH_HTTP.OPENAPI_SCHEME_NAME)
+@ApiResponse({ status: 401, description: 'Falta el bearer token o es inválido / expiró.' })
 @Controller(PAYMENTS_HTTP_ROUTES.BASE)
 export class PaymentsController {
   constructor(
@@ -82,7 +94,10 @@ export class PaymentsController {
    * - `200 OK` + `X-Idempotency-Replayed: true`: respuesta original reproducida sin volver a cobrar.
    * - `422 Unprocessable Entity`: misma llave repetida con cuerpo distinto.
    *
+   * - `403 Forbidden`: el `merchantId` del body no coincide con el `sub` del JWT.
+   *
    * @param dto - Payload validado del cobro en centavos enteros estrictos.
+   * @param authenticatedMerchantId - UUID del comercio tomado del `sub` del JWT.
    * @param idempotencyKey - Cabecera `Idempotency-Key` extraída y validada por `@IdempotencyKey()`.
    * @param traceId - Identificador de trazabilidad `x-trace-id` extraído por `@TraceId()`.
    * @param response - Objeto `Response` de Express en modo `passthrough`.
@@ -121,6 +136,10 @@ export class PaymentsController {
     description:
       'Payload inválido, monto decimal (ej. 250.00), falta Idempotency-Key o campo no permitido.',
   })
+  @ApiResponse({
+    status: 403,
+    description: 'El merchantId del body no corresponde al comercio del token.',
+  })
   @ApiResponse({ status: 404, description: 'El comercio no existe o está inactivo.' })
   @ApiResponse({
     status: 409,
@@ -132,13 +151,18 @@ export class PaymentsController {
   })
   public async createPayment(
     @Body(StrictIntegerAmountPipe) dto: CreatePaymentDto,
+    @AuthenticatedMerchantId() authenticatedMerchantId: string,
     @IdempotencyKey() idempotencyKey: string,
     @TraceId() traceId: string,
     @Res({ passthrough: true }) response: Response,
   ): Promise<PaymentOrderResponse> {
+    if (dto.merchantId !== authenticatedMerchantId) {
+      throw new ForbiddenException(AUTH_HTTP_MESSAGES.MERCHANT_MISMATCH);
+    }
+
     try {
       const result = await this.createPaymentUseCase.execute({
-        merchantId: dto.merchantId,
+        merchantId: authenticatedMerchantId,
         idempotencyKey,
         amountCents: BigInt(dto.amount),
         currency: dto.currency,
@@ -166,7 +190,11 @@ export class PaymentsController {
   /**
    * Consulta una orden de pago existente por su UUID (`GET /v1/payments/:id`).
    *
+   * Solo devuelve pagos del comercio autenticado; los de otros comercios responden `404`
+   * para no revelar que existen.
+   *
    * @param id - Identificador UUID de la orden de pago.
+   * @param authenticatedMerchantId - UUID del comercio tomado del `sub` del JWT.
    * @returns Representación actual de la orden de pago.
    */
   @Get(PAYMENTS_HTTP_ROUTES.BY_ID)
@@ -185,9 +213,10 @@ export class PaymentsController {
   @ApiResponse({ status: 404, description: 'Orden de pago no encontrada.' })
   public async getPayment(
     @Param(PAYMENTS_HTTP_ROUTES.ID_PARAM, ParseUUIDPipe) id: string,
+    @AuthenticatedMerchantId() authenticatedMerchantId: string,
   ): Promise<PaymentOrderResponse> {
     const payment = await this.getPaymentQuery.execute(id);
-    if (!payment) {
+    if (!payment || payment.merchantId !== authenticatedMerchantId) {
       throw new NotFoundException(PAYMENTS_HTTP_MESSAGES.PAYMENT_NOT_FOUND);
     }
 

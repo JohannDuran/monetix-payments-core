@@ -6,6 +6,7 @@ import Redis from 'ioredis';
 import * as request from 'supertest';
 import { DataSource } from 'typeorm';
 import { AppModule } from '../src/app.module';
+import { signMerchantJwt } from '../src/common/auth/merchant-jwt';
 import { AccountEntity } from '../src/infrastructure/database/entities/account.entity';
 import { MerchantEntity } from '../src/infrastructure/database/entities/merchant.entity';
 import { configureApp } from '../src/main';
@@ -77,6 +78,8 @@ describe('Monetix Payments & Settlement (E2E)', () => {
 
   let app: INestApplication;
   let redis: Redis;
+  let demoAuth: string;
+  let missingMerchantAuth: string;
 
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({
@@ -95,6 +98,15 @@ describe('Monetix Payments & Settlement (E2E)', () => {
       throw new Error(`${E2E_ENV_KEYS.REDIS_URL} is required to run E2E suite.`);
     }
     redis = new Redis(redisUrl);
+
+    const jwtSecret = process.env[E2E_ENV_KEYS.JWT_SECRET];
+    if (!jwtSecret) {
+      throw new Error(`${E2E_ENV_KEYS.JWT_SECRET} is required to run E2E suite.`);
+    }
+    const demoToken = signMerchantJwt(E2E_IDS.DEMO_MERCHANT_ID, jwtSecret);
+    const missingMerchantToken = signMerchantJwt(E2E_IDS.MISSING_MERCHANT_ID, jwtSecret);
+    demoAuth = `${E2E_HEADERS.BEARER_PREFIX}${demoToken}`;
+    missingMerchantAuth = `${E2E_HEADERS.BEARER_PREFIX}${missingMerchantToken}`;
   });
 
   afterAll(async () => {
@@ -117,9 +129,47 @@ describe('Monetix Payments & Settlement (E2E)', () => {
     expect(response.body.checks.database).toBe('up');
   });
 
+  it('POST /v1/payments devuelve 401 sin bearer token o con token inválido', async () => {
+    await request(app.getHttpServer())
+      .post(E2E_ROUTES.PAYMENTS)
+      .set(E2E_HEADERS.IDEMPOTENCY_KEY, `${E2E_PAYLOADS.IDEMPOTENCY_PREFIX}${crypto.randomUUID()}`)
+      .send({})
+      .expect(401);
+
+    await request(app.getHttpServer())
+      .get(
+        `${E2E_ROUTES.MERCHANTS_PREFIX}/${E2E_IDS.DEMO_MERCHANT_ID}/${E2E_ROUTES.BALANCE_SUFFIX}`,
+      )
+      .set(E2E_HEADERS.AUTHORIZATION, `${E2E_HEADERS.BEARER_PREFIX}not-a-jwt`)
+      .expect(401);
+  });
+
+  it('devuelve 403 si el token es de otro comercio', async () => {
+    await request(app.getHttpServer())
+      .post(E2E_ROUTES.PAYMENTS)
+      .set(E2E_HEADERS.AUTHORIZATION, missingMerchantAuth)
+      .set(E2E_HEADERS.IDEMPOTENCY_KEY, `${E2E_PAYLOADS.IDEMPOTENCY_PREFIX}${crypto.randomUUID()}`)
+      .send({
+        merchantId: E2E_IDS.DEMO_MERCHANT_ID,
+        amount: E2E_AMOUNTS.VALID_CENTS,
+        currency: E2E_PAYLOADS.CURRENCY,
+        reference: `${E2E_PAYLOADS.REFERENCE_PREFIX}FORBIDDEN`,
+        cardToken: E2E_TOKENS.APPROVED_SANDBOX,
+      })
+      .expect(403);
+
+    await request(app.getHttpServer())
+      .get(
+        `${E2E_ROUTES.MERCHANTS_PREFIX}/${E2E_IDS.DEMO_MERCHANT_ID}/${E2E_ROUTES.BALANCE_SUFFIX}`,
+      )
+      .set(E2E_HEADERS.AUTHORIZATION, missingMerchantAuth)
+      .expect(403);
+  });
+
   it('POST /v1/payments devuelve 400 con traceId si falta Idempotency-Key', async () => {
     const response = await request(app.getHttpServer())
       .post(E2E_ROUTES.PAYMENTS)
+      .set(E2E_HEADERS.AUTHORIZATION, demoAuth)
       .set(E2E_HEADERS.TRACE_ID, E2E_IDS.TRACE_ID)
       .send({
         merchantId: E2E_IDS.DEMO_MERCHANT_ID,
@@ -138,6 +188,7 @@ describe('Monetix Payments & Settlement (E2E)', () => {
 
     await request(app.getHttpServer())
       .post(E2E_ROUTES.PAYMENTS)
+      .set(E2E_HEADERS.AUTHORIZATION, demoAuth)
       .set(E2E_HEADERS.CONTENT_TYPE, E2E_HEADERS.APPLICATION_JSON)
       .set(E2E_HEADERS.IDEMPOTENCY_KEY, `${E2E_PAYLOADS.IDEMPOTENCY_PREFIX}${crypto.randomUUID()}`)
       .send(rawDecimalJson)
@@ -147,6 +198,7 @@ describe('Monetix Payments & Settlement (E2E)', () => {
   it('POST /v1/payments devuelve 400 ante campos no permitidos o cardToken con formato PAN', async () => {
     await request(app.getHttpServer())
       .post(E2E_ROUTES.PAYMENTS)
+      .set(E2E_HEADERS.AUTHORIZATION, demoAuth)
       .set(E2E_HEADERS.IDEMPOTENCY_KEY, `${E2E_PAYLOADS.IDEMPOTENCY_PREFIX}${crypto.randomUUID()}`)
       .send({
         merchantId: E2E_IDS.DEMO_MERCHANT_ID,
@@ -160,6 +212,7 @@ describe('Monetix Payments & Settlement (E2E)', () => {
 
     await request(app.getHttpServer())
       .post(E2E_ROUTES.PAYMENTS)
+      .set(E2E_HEADERS.AUTHORIZATION, demoAuth)
       .set(E2E_HEADERS.IDEMPOTENCY_KEY, `${E2E_PAYLOADS.IDEMPOTENCY_PREFIX}${crypto.randomUUID()}`)
       .send({
         merchantId: E2E_IDS.DEMO_MERCHANT_ID,
@@ -174,6 +227,7 @@ describe('Monetix Payments & Settlement (E2E)', () => {
   it('POST /v1/payments devuelve 404 si el comercio no existe', async () => {
     await request(app.getHttpServer())
       .post(E2E_ROUTES.PAYMENTS)
+      .set(E2E_HEADERS.AUTHORIZATION, missingMerchantAuth)
       .set(E2E_HEADERS.IDEMPOTENCY_KEY, `${E2E_PAYLOADS.IDEMPOTENCY_PREFIX}${crypto.randomUUID()}`)
       .send({
         merchantId: E2E_IDS.MISSING_MERCHANT_ID,
@@ -197,6 +251,7 @@ describe('Monetix Payments & Settlement (E2E)', () => {
 
     const created = await request(app.getHttpServer())
       .post(E2E_ROUTES.PAYMENTS)
+      .set(E2E_HEADERS.AUTHORIZATION, demoAuth)
       .set(E2E_HEADERS.IDEMPOTENCY_KEY, idempotencyKey)
       .set(E2E_HEADERS.TRACE_ID, E2E_IDS.TRACE_ID)
       .send(payload)
@@ -209,6 +264,7 @@ describe('Monetix Payments & Settlement (E2E)', () => {
 
     const replayed = await request(app.getHttpServer())
       .post(E2E_ROUTES.PAYMENTS)
+      .set(E2E_HEADERS.AUTHORIZATION, demoAuth)
       .set(E2E_HEADERS.IDEMPOTENCY_KEY, idempotencyKey)
       .send(payload)
       .expect(200);
@@ -218,6 +274,7 @@ describe('Monetix Payments & Settlement (E2E)', () => {
 
     await request(app.getHttpServer())
       .post(E2E_ROUTES.PAYMENTS)
+      .set(E2E_HEADERS.AUTHORIZATION, demoAuth)
       .set(E2E_HEADERS.IDEMPOTENCY_KEY, idempotencyKey)
       .send({
         ...payload,
@@ -231,6 +288,7 @@ describe('Monetix Payments & Settlement (E2E)', () => {
 
     const created = await request(app.getHttpServer())
       .post(E2E_ROUTES.PAYMENTS)
+      .set(E2E_HEADERS.AUTHORIZATION, demoAuth)
       .set(E2E_HEADERS.IDEMPOTENCY_KEY, idempotencyKey)
       .send({
         merchantId: E2E_IDS.DEMO_MERCHANT_ID,
@@ -251,6 +309,7 @@ describe('Monetix Payments & Settlement (E2E)', () => {
       await sleep(E2E_TIMINGS.POLL_INTERVAL_MS);
       const check = await request(app.getHttpServer())
         .get(`${E2E_ROUTES.PAYMENTS}/${paymentId}`)
+        .set(E2E_HEADERS.AUTHORIZATION, demoAuth)
         .expect(200);
       currentStatus = check.body.status;
     }
@@ -263,6 +322,7 @@ describe('Monetix Payments & Settlement (E2E)', () => {
       .get(
         `${E2E_ROUTES.MERCHANTS_PREFIX}/${E2E_IDS.DEMO_MERCHANT_ID}/${E2E_ROUTES.BALANCE_SUFFIX}`,
       )
+      .set(E2E_HEADERS.AUTHORIZATION, demoAuth)
       .expect(200);
 
     expect(response.body.merchantId).toBe(E2E_IDS.DEMO_MERCHANT_ID);

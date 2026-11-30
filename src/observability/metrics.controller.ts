@@ -1,9 +1,11 @@
 import { Controller, Get, Inject, Res } from '@nestjs/common';
 import { SkipThrottle } from '@nestjs/throttler';
 import type { Response } from 'express';
+import { Public } from '../common/auth/public.decorator';
 import { MetricsService } from './metrics.service';
 import { OBSERVABILITY_METRICS, OBSERVABILITY_ROUTES } from './observability.constants';
 
+@Public()
 @SkipThrottle()
 @Controller(OBSERVABILITY_ROUTES.METRICS)
 export class MetricsController {

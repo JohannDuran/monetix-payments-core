@@ -32,6 +32,8 @@ export const OPENAPI_METADATA = {
     '- **Trazabilidad (`x-trace-id`):** puedes enviar `x-trace-id` en cada petición; si no se envía, el servicio genera un UUIDv4 y lo propaga en logs, errores y headers de Kafka.',
     '- **PCI-DSS v4.0.1:** únicamente se aceptan tokens opacos `cardToken` con prefijo `tok_`. Cualquier campo no declarado o secuencia similar a número de tarjeta es rechazado con `400 Bad Request`.',
     '',
+    '- **Autenticación (`Authorization: Bearer <JWT>`):** todos los endpoints `/v1/*` exigen un JWT HS256 cuyo `sub` es el UUID del comercio. Genera uno local con `pnpm run token:dev`. Sin token o con token inválido responde `401`; si el token es de otro comercio, `403`.',
+    '',
     '### Tokens Sandbox para pruebas en vivo',
     '| `cardToken` | Comportamiento simulado | Estado final |',
     '| :--- | :--- | :--- |',
@@ -141,6 +143,16 @@ export interface RedocSandboxScenario {
   readonly pathTemplate: string;
   readonly fields: readonly RedocEditableField[];
 }
+
+/** Campo `Authorization` que se antepone a cada escenario `/v1/*` del sandbox de Redoc. */
+export const REDOC_AUTH_FIELD: RedocEditableField = {
+  key: 'Authorization',
+  label: 'Authorization (pnpm run token:dev)',
+  location: 'header',
+  defaultValue: 'Bearer <pega-aqui-tu-token>',
+};
+
+export const REDOC_PROTECTED_PATH_PREFIX = '/v1/';
 
 export const REDOC_SANDBOX_SCENARIOS: readonly RedocSandboxScenario[] = [
   {
